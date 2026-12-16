@@ -1,0 +1,12 @@
+{
+  "editor.codeActionsOnSave": {
+    "source.fixAll": "explicit",
+    "source.organizeImports": "explicit",
+    "source.sortMembers": "explicit"
+  },
+  "editor.fontSize": 12,
+  "editor.fontFamily": "'Caskaydia Cove', Consolas, 'Courier New', monospace",
+  "editor.wordWrap": "on",
+  "editor.bracketPairColorization.independentColorPoolPerBracketType": true,
+  "editor.semanticHighlighting.enabled": true
+}
