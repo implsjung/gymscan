@@ -171,6 +171,47 @@ describe('workout-parser (LED & dashboard recognition)', () => {
     assert.equal(parsed.metrics.watts, 165);
     assert.equal(parsed.metrics.caloriesKcal, 320);
   });
+
+  it('parses a treadmill dashboard using units and label-below proximity', () => {
+    const blocks = adaptMlKitResultToOcrBlocks([
+      { text: 'TIME', rect: { left: 40, top: 20, width: 80, height: 24 }, confidence: 0.96 },
+      { text: '35:20', rect: { left: 36, top: 52, width: 100, height: 42 }, confidence: 0.93 },
+      { text: 'DIST', rect: { left: 200, top: 20, width: 80, height: 24 }, confidence: 0.95 },
+      { text: '5.42', rect: { left: 196, top: 52, width: 95, height: 42 }, confidence: 0.92 },
+      { text: 'CAL', rect: { left: 360, top: 20, width: 70, height: 24 }, confidence: 0.94 },
+      { text: '410', rect: { left: 356, top: 52, width: 80, height: 42 }, confidence: 0.95 },
+      { text: 'SPEED', rect: { left: 40, top: 140, width: 90, height: 24 }, confidence: 0.95 },
+      { text: '9.2 km/h', rect: { left: 36, top: 172, width: 130, height: 40 }, confidence: 0.9 },
+      { text: 'INCLINE', rect: { left: 220, top: 140, width: 100, height: 24 }, confidence: 0.94 },
+      { text: '3.0', rect: { left: 228, top: 172, width: 70, height: 40 }, confidence: 0.89 },
+    ]);
+
+    const parsed = parseWorkoutOcrBlocks(blocks);
+
+    assert.equal(parsed.equipmentType, 'treadmill');
+    assert.equal(parsed.metrics.durationSeconds, 2120);
+    assert.equal(parsed.metrics.distanceKm, 5.42);
+    assert.equal(parsed.metrics.caloriesKcal, 410);
+    assert.equal(parsed.metrics.speedKmh, 9.2);
+    assert.equal(parsed.metrics.inclinePercent, 3.0);
+    assert.deepEqual(parsed.lowConfidenceFields, []);
+  });
+
+  it('flags low-confidence OCR values instead of hiding uncertainty', () => {
+    const blocks = adaptMlKitResultToOcrBlocks([
+      { text: 'TIME', frame: { left: 20, top: 20, width: 80, height: 24 }, confidence: 0.95 },
+      { text: '2O:1S', frame: { left: 20, top: 52, width: 90, height: 40 }, confidence: 0.42 },
+      { text: '12.5 KM', frame: { left: 160, top: 52, width: 120, height: 40 }, confidence: 0.92 },
+      { text: '500 KCAL', frame: { left: 300, top: 52, width: 130, height: 40 }, confidence: 0.93 },
+    ]);
+
+    const parsed = parseWorkoutOcrBlocks(blocks);
+
+    assert.equal(parsed.metrics.durationSeconds, 1215);
+    assert.equal(parsed.metrics.distanceKm, 12.5);
+    assert.equal(parsed.metrics.caloriesKcal, 500);
+    assert.ok(parsed.lowConfidenceFields.includes('durationSeconds'));
+  });
 });
 
 describe('roi-math', () => {

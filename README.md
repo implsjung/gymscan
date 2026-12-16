@@ -28,7 +28,7 @@
 
 ## 검증 명령어
 
-- **파서 단위 테스트**: `node --test src/ocr/__tests__/workout-parser.test.ts`
+- **파서 단위 테스트**: `npm test`
 - **타입 체크**: `npx tsc --noEmit`
 - **린트 검사**: `npx expo lint`
 

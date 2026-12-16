@@ -256,6 +256,7 @@ export function WorkoutCamera({
           enableTorch={torchEnabled}
           zoom={zoom}
           onCameraReady={() => setIsCameraReady(true)}
+          onMountError={(error) => setErrorMessage(error.message)}
         />
 
         {/* 계기판 정렬용 ROI 가이드 오버레이 */}

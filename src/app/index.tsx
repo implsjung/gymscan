@@ -16,6 +16,7 @@ import {
   createWorkoutSession,
   deleteWorkoutSession,
   listWorkoutSessions,
+  updateWorkoutSession,
 } from '@/db/workout-repository';
 import { adaptMlKitResultToOcrBlocks } from '@/ocr/mlkit-adapter';
 import { parseWorkoutOcrBlocks } from '@/ocr/workout-parser';
@@ -152,6 +153,8 @@ export default function HomeScreen() {
   const [activeExercisedAt, setActiveExercisedAt] = useState(
     () => new Date().toISOString()
   );
+  const [activeMemo, setActiveMemo] = useState<string | null>(null);
+  const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -173,13 +176,19 @@ export default function HomeScreen() {
     };
   }, []);
 
-  /** 검토 폼에서 전달된 운동 기록을 저장하고 목록을 새로고침합니다. */
+  /** 검토 폼에서 전달된 운동 기록을 생성 또는 수정하고 목록을 새로고침합니다. */
   const handleSaveDraft = async (input: WorkoutSessionInput) => {
     setIsSaving(true);
     try {
-      await createWorkoutSession(input);
+      if (editingSessionId !== null) {
+        await updateWorkoutSession(editingSessionId, input);
+      } else {
+        await createWorkoutSession(input);
+      }
       setActiveDraft(null);
       setActiveImageUri(null);
+      setActiveMemo(null);
+      setEditingSessionId(null);
       await loadSessions();
     } finally {
       setIsSaving(false);
@@ -194,9 +203,26 @@ export default function HomeScreen() {
 
   /** 샘플 또는 빈 초안으로 검토 폼을 엽니다. */
   const handleOpenDraft = (draft: ParsedWorkoutDraft) => {
+    setEditingSessionId(null);
     setActiveImageUri(null);
+    setActiveMemo(null);
     setActiveExercisedAt(new Date().toISOString());
     setActiveDraft(draft);
+  };
+
+  /** 저장된 기존 운동 기록을 수정 모드로 검토 폼에 엽니다. */
+  const handleEditSession = (session: WorkoutSessionRecord) => {
+    setEditingSessionId(session.id);
+    setActiveImageUri(session.croppedImageUri);
+    setActiveExercisedAt(session.exercisedAt);
+    setActiveMemo(session.memo);
+    setActiveDraft({
+      equipmentType: session.equipmentType,
+      metrics: session.metrics,
+      lowConfidenceFields: session.lowConfidenceFields,
+      rawOcrText: session.rawOcrText,
+      fieldSources: {},
+    });
   };
 
   /** 카메라 OCR 인식이 완료되면 결과를 검토 폼 상태로 전환합니다. */
@@ -205,7 +231,9 @@ export default function HomeScreen() {
     imageUri: string,
     capturedAt: string
   ) => {
+    setEditingSessionId(null);
     setActiveImageUri(imageUri);
+    setActiveMemo(null);
     setActiveExercisedAt(capturedAt);
     setActiveDraft(draft);
     setIsCameraOpen(false);
@@ -213,8 +241,10 @@ export default function HomeScreen() {
 
   /** 검토 폼 작성을 취소하고 메인 목록으로 돌아갑니다. */
   const handleCancelDraft = () => {
+    setEditingSessionId(null);
     setActiveDraft(null);
     setActiveImageUri(null);
+    setActiveMemo(null);
   };
 
   if (isCameraOpen) {
@@ -238,6 +268,8 @@ export default function HomeScreen() {
             draft={activeDraft}
             croppedImageUri={activeImageUri}
             defaultExercisedAt={activeExercisedAt}
+            defaultMemo={activeMemo}
+            submitLabel={editingSessionId !== null ? '수정 저장' : '기록 저장'}
             isSaving={isSaving}
             onSave={handleSaveDraft}
             onCancel={handleCancelDraft}
@@ -317,9 +349,14 @@ export default function HomeScreen() {
                   <Text style={styles.sessionEquipment}>
                     {EQUIPMENT_LABELS[item.equipmentType]}
                   </Text>
-                  <Pressable onPress={() => void handleDelete(item.id)}>
-                    <Text style={styles.deleteText}>삭제</Text>
-                  </Pressable>
+                  <View style={styles.sessionActions}>
+                    <Pressable onPress={() => handleEditSession(item)}>
+                      <Text style={styles.editText}>수정</Text>
+                    </Pressable>
+                    <Pressable onPress={() => void handleDelete(item.id)}>
+                      <Text style={styles.deleteText}>삭제</Text>
+                    </Pressable>
+                  </View>
                 </View>
 
                 <Text style={styles.sessionDate}>
@@ -486,6 +523,16 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  sessionActions: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+  },
+  editText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0284C7',
   },
   deleteText: {
     fontSize: 13,

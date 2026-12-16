@@ -27,11 +27,12 @@ export async function createWorkoutSession(
  * 메모리 저장소에서 운동 일시 내림차순으로 기록 목록을 조회합니다.
  */
 export async function listWorkoutSessions(
-  limit = 100
+  limit = 100,
+  offset = 0
 ): Promise<WorkoutSessionRecord[]> {
   return [...memoryStore]
     .sort((a, b) => b.exercisedAt.localeCompare(a.exercisedAt))
-    .slice(0, limit);
+    .slice(offset, offset + limit);
 }
 
 /**
@@ -41,6 +42,26 @@ export async function getWorkoutSessionById(
   id: number
 ): Promise<WorkoutSessionRecord | null> {
   return memoryStore.find((item) => item.id === id) ?? null;
+}
+
+/**
+ * 메모리 저장소에 보관된 기존 운동 기록을 수정합니다.
+ */
+export async function updateWorkoutSession(
+  id: number,
+  input: WorkoutSessionInput
+): Promise<WorkoutSessionRecord | null> {
+  const index = memoryStore.findIndex((item) => item.id === id);
+  if (index === -1) return null;
+
+  const updated: WorkoutSessionRecord = {
+    ...memoryStore[index],
+    ...input,
+    memo: input.memo ?? null,
+    updatedAt: new Date().toISOString(),
+  };
+  memoryStore[index] = updated;
+  return updated;
 }
 
 /**

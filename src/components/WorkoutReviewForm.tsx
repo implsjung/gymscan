@@ -23,6 +23,8 @@ interface WorkoutReviewFormProps {
   draft: ParsedWorkoutDraft;
   croppedImageUri: string | null;
   defaultExercisedAt: string;
+  defaultMemo?: string | null;
+  submitLabel?: string;
   isSaving?: boolean;
   onSave: (input: WorkoutSessionInput) => Promise<void> | void;
   onCancel: () => void;
@@ -265,6 +267,8 @@ export function WorkoutReviewForm({
   draft,
   croppedImageUri,
   defaultExercisedAt,
+  defaultMemo = null,
+  submitLabel = '기록 저장',
   isSaving = false,
   onSave,
   onCancel,
@@ -288,14 +292,21 @@ export function WorkoutReviewForm({
       heartRateBpm: formatMetricInitial('heartRateBpm', draft.metrics),
     })
   );
-  const [memo, setMemo] = useState('');
+  const [reviewedFields, setReviewedFields] = useState<Set<MetricFieldKey>>(
+    () => new Set()
+  );
+  const [exercisedAt, setExercisedAt] = useState(defaultExercisedAt);
+  const [memo, setMemo] = useState(defaultMemo ?? '');
   const [showAllFields, setShowAllFields] = useState(false);
   const [showRawOcr, setShowRawOcr] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const lowConfidenceSet = useMemo(
-    () => new Set(draft.lowConfidenceFields),
-    [draft.lowConfidenceFields]
+    () =>
+      new Set(
+        draft.lowConfidenceFields.filter((f) => !reviewedFields.has(f))
+      ),
+    [draft.lowConfidenceFields, reviewedFields]
   );
 
   const visibleFields = useMemo(() => {
@@ -313,10 +324,16 @@ export function WorkoutReviewForm({
     return orderedKeys.map((k) => METRIC_FIELDS_BY_KEY[k]);
   }, [equipmentType, fieldTexts, lowConfidenceSet, showAllFields]);
 
-  /** 특정 지표 입력값 변경 시 검증 오류를 초기화하고 상태를 갱신합니다. */
+  /** 특정 지표 입력값 변경 시 검증 오류를 초기화하고 확인 완료 상태로 전환합니다. */
   const handleFieldChange = (key: MetricFieldKey, value: string) => {
     setValidationError(null);
     setFieldTexts((prev) => ({ ...prev, [key]: value }));
+    setReviewedFields((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
   };
 
   /** 입력값을 검증·변환한 뒤 상위 저장 콜백(`onSave`)을 호출합니다. */
@@ -351,10 +368,10 @@ export function WorkoutReviewForm({
     await onSave({
       equipmentType,
       metrics,
-      exercisedAt: defaultExercisedAt,
+      exercisedAt: exercisedAt.trim() || new Date().toISOString(),
       croppedImageUri,
       rawOcrText: draft.rawOcrText,
-      lowConfidenceFields: draft.lowConfidenceFields,
+      lowConfidenceFields: Array.from(lowConfidenceSet),
       memo: memo.trim() || null,
     });
   };
@@ -453,6 +470,19 @@ export function WorkoutReviewForm({
       </View>
 
       <View style={styles.section}>
+        <Text style={styles.sectionLabel}>운동 일시</Text>
+        <TextInput
+          style={styles.dateInput}
+          value={exercisedAt}
+          onChangeText={setExercisedAt}
+          placeholder="YYYY-MM-DDTHH:mm:ss.sssZ"
+          placeholderTextColor="#9CA3AF"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionLabel}>메모</Text>
         <TextInput
           style={styles.memoInput}
@@ -499,7 +529,7 @@ export function WorkoutReviewForm({
           {isSaving ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.saveButtonText}>기록 저장</Text>
+            <Text style={styles.saveButtonText}>{submitLabel}</Text>
           )}
         </Pressable>
       </View>
@@ -624,6 +654,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
     fontWeight: '600',
+  },
+  dateInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: '#0F172A',
   },
   memoInput: {
     minHeight: 72,
