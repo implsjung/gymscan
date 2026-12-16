@@ -1,12 +1,12 @@
-import * as SQLite from 'expo-sqlite';
+import * as SQLite from "expo-sqlite";
 import type {
   EquipmentType,
   MetricFieldKey,
   WorkoutSessionInput,
   WorkoutSessionRecord,
-} from '../types/workout';
+} from "../types/workout";
 
-const DB_NAME = 'gymscan_workouts.db';
+const DB_NAME = "gymscan_workouts.db";
 
 interface WorkoutSessionRow {
   id: number;
@@ -37,20 +37,22 @@ interface WorkoutSessionRow {
 /**
  * 기존 SQLite DB에 Health Connect 동기화 상태 컬럼이 없으면 추가합니다.
  */
-async function ensureHealthSyncColumns(db: SQLite.SQLiteDatabase): Promise<void> {
+async function ensureHealthSyncColumns(
+  db: SQLite.SQLiteDatabase,
+): Promise<void> {
   const columns = await db.getAllAsync<{ name: string }>(
-    `PRAGMA table_info(workout_sessions)`
+    `PRAGMA table_info(workout_sessions)`,
   );
   const columnNames = new Set(columns.map((column) => column.name));
 
-  if (!columnNames.has('health_connect_record_id')) {
+  if (!columnNames.has("health_connect_record_id")) {
     await db.execAsync(
-      `ALTER TABLE workout_sessions ADD COLUMN health_connect_record_id TEXT;`
+      `ALTER TABLE workout_sessions ADD COLUMN health_connect_record_id TEXT;`,
     );
   }
-  if (!columnNames.has('health_synced_at')) {
+  if (!columnNames.has("health_synced_at")) {
     await db.execAsync(
-      `ALTER TABLE workout_sessions ADD COLUMN health_synced_at TEXT;`
+      `ALTER TABLE workout_sessions ADD COLUMN health_synced_at TEXT;`,
     );
   }
 }
@@ -58,7 +60,7 @@ async function ensureHealthSyncColumns(db: SQLite.SQLiteDatabase): Promise<void>
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 /**
- * 로컬 SQLite 데이터베이스를 열고 `workout_sessions` 테이블 및 인덱스를 초기화합니다.
+ * 로컬 SQLite 데이터베이스를 열고 `workout_sessions` 테이블 및 인덱스를 초기화.
  */
 export async function getWorkoutDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
@@ -150,7 +152,7 @@ function mapRowToRecord(row: WorkoutSessionRow): WorkoutSessionRecord {
  * 새 운동 기록을 SQLite에 저장하고 생성된 레코드를 반환합니다.
  */
 export async function createWorkoutSession(
-  input: WorkoutSessionInput
+  input: WorkoutSessionInput,
 ): Promise<WorkoutSessionRecord> {
   const db = await getWorkoutDatabase();
   const now = new Date().toISOString();
@@ -197,12 +199,12 @@ export async function createWorkoutSession(
     JSON.stringify(input.lowConfidenceFields),
     input.memo ?? null,
     now,
-    now
+    now,
   );
 
   const created = await getWorkoutSessionById(result.lastInsertRowId);
   if (!created) {
-    throw new Error('새로 저장한 운동 기록을 불러오지 못했습니다.');
+    throw new Error("새로 저장한 운동 기록을 불러오지 못했습니다.");
   }
   return created;
 }
@@ -211,12 +213,12 @@ export async function createWorkoutSession(
  * 저장된 운동 기록을 `exercised_at` 내림차순으로 조회합니다.
  */
 export async function listWorkoutSessions(
-  limit = 100
+  limit = 100,
 ): Promise<WorkoutSessionRecord[]> {
   const db = await getWorkoutDatabase();
   const rows = await db.getAllAsync<WorkoutSessionRow>(
     `SELECT * FROM workout_sessions ORDER BY exercised_at DESC, id DESC LIMIT ?`,
-    limit
+    limit,
   );
   return rows.map(mapRowToRecord);
 }
@@ -225,12 +227,12 @@ export async function listWorkoutSessions(
  * 기본 키 ID로 단건 운동 기록을 조회합니다.
  */
 export async function getWorkoutSessionById(
-  id: number
+  id: number,
 ): Promise<WorkoutSessionRecord | null> {
   const db = await getWorkoutDatabase();
   const row = await db.getFirstAsync<WorkoutSessionRow>(
     `SELECT * FROM workout_sessions WHERE id = ?`,
-    id
+    id,
   );
   return row ? mapRowToRecord(row) : null;
 }
@@ -249,7 +251,7 @@ export async function deleteWorkoutSession(id: number): Promise<void> {
 export async function markWorkoutSessionHealthSynced(
   id: number,
   healthConnectRecordId: string,
-  syncedAt = new Date().toISOString()
+  syncedAt = new Date().toISOString(),
 ): Promise<WorkoutSessionRecord | null> {
   const db = await getWorkoutDatabase();
   await db.runAsync(
@@ -259,7 +261,7 @@ export async function markWorkoutSessionHealthSynced(
     healthConnectRecordId,
     syncedAt,
     syncedAt,
-    id
+    id,
   );
   return getWorkoutSessionById(id);
 }
