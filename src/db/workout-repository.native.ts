@@ -1,4 +1,8 @@
 import * as SQLite from 'expo-sqlite';
+import {
+  deleteWorkoutImage,
+  persistWorkoutImage,
+} from './workout-image-storage.native';
 import type {
   EquipmentType,
   MetricFieldKey,
@@ -7,6 +11,14 @@ import type {
 } from '../types/workout';
 
 const DB_NAME = 'gymscan_workouts.db';
+
+async function cleanupWorkoutImage(uri: string | null): Promise<void> {
+  try {
+    await deleteWorkoutImage(uri);
+  } catch {
+    // 파일 정리 실패가 기록 저장소 작업 결과를 바꾸지 않게 합니다.
+  }
+}
 
 interface WorkoutSessionRow {
   id: number;
@@ -148,6 +160,30 @@ function mapRowToRecord(row: WorkoutSessionRow): WorkoutSessionRecord {
   };
 }
 
+/** 이전 버전에서 캐시에 저장된 이미지가 있으면 앱 문서 디렉터리로 옮깁니다. */
+async function migrateWorkoutImage(
+  db: SQLite.SQLiteDatabase,
+  row: WorkoutSessionRow
+): Promise<WorkoutSessionRow> {
+  if (!row.cropped_image_uri) return row;
+
+  try {
+    const persistentUri = await persistWorkoutImage(row.cropped_image_uri);
+    if (persistentUri === row.cropped_image_uri) return row;
+
+    await db.runAsync(
+      `UPDATE workout_sessions SET cropped_image_uri = ? WHERE id = ? AND cropped_image_uri = ?`,
+      persistentUri,
+      row.id,
+      row.cropped_image_uri
+    );
+    return { ...row, cropped_image_uri: persistentUri };
+  } catch {
+    // 이미지 이전에 실패해도 운동 기록 조회는 계속 가능하게 둡니다.
+    return row;
+  }
+}
+
 /**
  * 새 운동 기록을 SQLite에 저장하고 생성된 레코드를 반환합니다.
  */
@@ -156,9 +192,12 @@ export async function createWorkoutSession(
 ): Promise<WorkoutSessionRecord> {
   const db = await getWorkoutDatabase();
   const now = new Date().toISOString();
+  const persistentImageUri = await persistWorkoutImage(input.croppedImageUri);
 
-  const result = await db.runAsync(
-    `INSERT INTO workout_sessions (
+  let result: SQLite.SQLiteRunResult;
+  try {
+    result = await db.runAsync(
+      `INSERT INTO workout_sessions (
       equipment_type,
       duration_seconds,
       distance_km,
@@ -179,28 +218,34 @@ export async function createWorkoutSession(
       memo,
       created_at,
       updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    input.equipmentType,
-    input.metrics.durationSeconds,
-    input.metrics.distanceKm,
-    input.metrics.caloriesKcal,
-    input.metrics.speedKmh,
-    input.metrics.inclinePercent,
-    input.metrics.floors,
-    input.metrics.steps,
-    input.metrics.spm,
-    input.metrics.rpm,
-    input.metrics.level,
-    input.metrics.watts,
-    input.metrics.heartRateBpm,
-    input.exercisedAt,
-    input.croppedImageUri,
-    input.rawOcrText,
-    JSON.stringify(input.lowConfidenceFields),
-    input.memo ?? null,
-    now,
-    now
-  );
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      input.equipmentType,
+      input.metrics.durationSeconds,
+      input.metrics.distanceKm,
+      input.metrics.caloriesKcal,
+      input.metrics.speedKmh,
+      input.metrics.inclinePercent,
+      input.metrics.floors,
+      input.metrics.steps,
+      input.metrics.spm,
+      input.metrics.rpm,
+      input.metrics.level,
+      input.metrics.watts,
+      input.metrics.heartRateBpm,
+      input.exercisedAt,
+      persistentImageUri,
+      input.rawOcrText,
+      JSON.stringify(input.lowConfidenceFields),
+      input.memo ?? null,
+      now,
+      now
+    );
+  } catch (error) {
+    if (persistentImageUri !== input.croppedImageUri) {
+      await cleanupWorkoutImage(persistentImageUri);
+    }
+    throw error;
+  }
 
   const created = await getWorkoutSessionById(result.lastInsertRowId);
   if (!created) {
@@ -222,7 +267,19 @@ export async function listWorkoutSessions(
     limit,
     offset
   );
-  return rows.map(mapRowToRecord);
+  const migratedRows = await Promise.all(
+    rows.map((row) => migrateWorkoutImage(db, row))
+  );
+  return migratedRows.map(mapRowToRecord);
+}
+
+/** 저장된 전체 운동 기록 개수를 반환합니다. */
+export async function countWorkoutSessions(): Promise<number> {
+  const db = await getWorkoutDatabase();
+  const row = await db.getFirstAsync<{ total: number }>(
+    `SELECT COUNT(*) AS total FROM workout_sessions`
+  );
+  return row?.total ?? 0;
 }
 
 /**
@@ -236,7 +293,8 @@ export async function getWorkoutSessionById(
     `SELECT * FROM workout_sessions WHERE id = ?`,
     id
   );
-  return row ? mapRowToRecord(row) : null;
+  if (!row) return null;
+  return mapRowToRecord(await migrateWorkoutImage(db, row));
 }
 
 /**
@@ -247,10 +305,15 @@ export async function updateWorkoutSession(
   input: WorkoutSessionInput
 ): Promise<WorkoutSessionRecord | null> {
   const db = await getWorkoutDatabase();
+  const existing = await getWorkoutSessionById(id);
+  if (!existing) return null;
+
+  const persistentImageUri = await persistWorkoutImage(input.croppedImageUri);
   const now = new Date().toISOString();
 
-  await db.runAsync(
-    `UPDATE workout_sessions SET
+  try {
+    await db.runAsync(
+      `UPDATE workout_sessions SET
       equipment_type = ?,
       duration_seconds = ?,
       distance_km = ?,
@@ -270,29 +333,38 @@ export async function updateWorkoutSession(
       low_confidence_fields = ?,
       memo = ?,
       updated_at = ?
-    WHERE id = ?`,
-    input.equipmentType,
-    input.metrics.durationSeconds,
-    input.metrics.distanceKm,
-    input.metrics.caloriesKcal,
-    input.metrics.speedKmh,
-    input.metrics.inclinePercent,
-    input.metrics.floors,
-    input.metrics.steps,
-    input.metrics.spm,
-    input.metrics.rpm,
-    input.metrics.level,
-    input.metrics.watts,
-    input.metrics.heartRateBpm,
-    input.exercisedAt,
-    input.croppedImageUri,
-    input.rawOcrText,
-    JSON.stringify(input.lowConfidenceFields),
-    input.memo ?? null,
-    now,
-    id
-  );
+      WHERE id = ?`,
+      input.equipmentType,
+      input.metrics.durationSeconds,
+      input.metrics.distanceKm,
+      input.metrics.caloriesKcal,
+      input.metrics.speedKmh,
+      input.metrics.inclinePercent,
+      input.metrics.floors,
+      input.metrics.steps,
+      input.metrics.spm,
+      input.metrics.rpm,
+      input.metrics.level,
+      input.metrics.watts,
+      input.metrics.heartRateBpm,
+      input.exercisedAt,
+      persistentImageUri,
+      input.rawOcrText,
+      JSON.stringify(input.lowConfidenceFields),
+      input.memo ?? null,
+      now,
+      id
+    );
+  } catch (error) {
+    if (persistentImageUri !== input.croppedImageUri) {
+      await cleanupWorkoutImage(persistentImageUri);
+    }
+    throw error;
+  }
 
+  if (existing.croppedImageUri !== persistentImageUri) {
+    await cleanupWorkoutImage(existing.croppedImageUri);
+  }
   return getWorkoutSessionById(id);
 }
 
@@ -301,7 +373,9 @@ export async function updateWorkoutSession(
  */
 export async function deleteWorkoutSession(id: number): Promise<void> {
   const db = await getWorkoutDatabase();
+  const existing = await getWorkoutSessionById(id);
   await db.runAsync(`DELETE FROM workout_sessions WHERE id = ?`, id);
+  if (existing) await cleanupWorkoutImage(existing.croppedImageUri);
 }
 
 /**

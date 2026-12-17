@@ -26,6 +26,8 @@ interface WorkoutReviewFormProps {
   defaultMemo?: string | null;
   submitLabel?: string;
   isSaving?: boolean;
+  saveError?: string | null;
+  onClearSaveError?: () => void;
   onSave: (input: WorkoutSessionInput) => Promise<void> | void;
   onCancel: () => void;
 }
@@ -270,6 +272,8 @@ export function WorkoutReviewForm({
   defaultMemo = null,
   submitLabel = '기록 저장',
   isSaving = false,
+  saveError = null,
+  onClearSaveError,
   onSave,
   onCancel,
 }: WorkoutReviewFormProps) {
@@ -327,6 +331,7 @@ export function WorkoutReviewForm({
   /** 특정 지표 입력값 변경 시 검증 오류를 초기화하고 확인 완료 상태로 전환합니다. */
   const handleFieldChange = (key: MetricFieldKey, value: string) => {
     setValidationError(null);
+    onClearSaveError?.();
     setFieldTexts((prev) => ({ ...prev, [key]: value }));
     setReviewedFields((prev) => {
       if (prev.has(key)) return prev;
@@ -405,7 +410,10 @@ export function WorkoutReviewForm({
             return (
               <Pressable
                 key={option.value}
-                onPress={() => setEquipmentType(option.value)}
+                onPress={() => {
+                  setEquipmentType(option.value);
+                  onClearSaveError?.();
+                }}
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text
@@ -474,7 +482,10 @@ export function WorkoutReviewForm({
         <TextInput
           style={styles.dateInput}
           value={exercisedAt}
-          onChangeText={setExercisedAt}
+          onChangeText={(value) => {
+            setExercisedAt(value);
+            onClearSaveError?.();
+          }}
           placeholder="YYYY-MM-DDTHH:mm:ss.sssZ"
           placeholderTextColor="#9CA3AF"
           autoCapitalize="none"
@@ -487,7 +498,10 @@ export function WorkoutReviewForm({
         <TextInput
           style={styles.memoInput}
           value={memo}
-          onChangeText={setMemo}
+          onChangeText={(value) => {
+            setMemo(value);
+            onClearSaveError?.();
+          }}
           placeholder="컨디션, 인터벌 구간 등을 간단히 남겨보세요"
           placeholderTextColor="#9CA3AF"
           multiline
@@ -512,6 +526,7 @@ export function WorkoutReviewForm({
       {validationError ? (
         <Text style={styles.errorText}>{validationError}</Text>
       ) : null}
+      {saveError ? <Text style={styles.errorText}>{saveError}</Text> : null}
 
       <View style={styles.actions}>
         <Pressable

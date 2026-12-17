@@ -105,7 +105,7 @@ export function WorkoutCamera({
     setIsProcessing(true);
     try {
       const picture = await cameraRef.current.takePictureAsync({
-        quality: 1,
+        quality: 0.92,
       });
       if (!picture?.uri) {
         throw new Error('촬영 이미지 URI를 받지 못했습니다.');
