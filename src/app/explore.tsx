@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { WeeklyActivityChart, WorkoutCalendar } from '@/components/WorkoutSummaryVisuals';
 import { ProgressDashboard } from '@/components/ProgressDashboard';
-import { AccentColor, BorderColor, BottomTabInset, MaxContentWidth } from '@/constants/theme';
+import { AccentColor, BottomTabInset, MaxContentWidth } from '@/constants/theme';
 import { listWorkoutStatsInRange } from '@/db/workout-repository';
 import { getPreferences, type WorkoutPreferences } from '@/db/preferences';
 import { recentWeekStart, summarizeWorkouts } from '@/analytics/workout-stats';
@@ -85,7 +85,7 @@ export default function ExploreScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.page}>
           <Text style={styles.title}>운동 요약</Text>
-          <Text style={styles.subtitle}>오늘을 포함한 최근 7일</Text>
+          <Text style={styles.subtitle}>최근 7일 동안의 운동 기록이에요</Text>
 
           {isLoading ? (
             <ActivityIndicator style={styles.loader} color={AccentColor} />
@@ -160,11 +160,11 @@ const styles = StyleSheet.create({
   page: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    gap: 14,
+    gap: 18,
   },
   title: {
-    color: '#0F172A',
-    fontSize: 26,
+    color: '#191F28',
+    fontSize: 25,
     fontWeight: '700',
   },
   subtitle: {
@@ -183,12 +183,11 @@ const styles = StyleSheet.create({
   summaryCard: {
     flexGrow: 1,
     flexBasis: '46%',
-    minHeight: 92,
-    padding: 14,
-    borderRadius: 16,
+    minHeight: 88,
+    padding: 16,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: BorderColor,
+    borderWidth: 0,
     justifyContent: 'space-between',
   },
   cardLabel: {
@@ -198,8 +197,8 @@ const styles = StyleSheet.create({
   },
   cardValue: {
     color: '#0F172A',
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 21,
+    fontWeight: '700',
   },
   section: {
     padding: 16,

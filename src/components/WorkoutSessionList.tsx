@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: BottomTabInset + 24,
-    gap: 10,
+    gap: 8,
   },
   loadingBox: {
     flex: 1,
@@ -235,11 +235,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   sessionCard: {
-    padding: 14,
-    borderRadius: 14,
+    padding: 16,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 0,
     gap: 4,
   },
   sessionTop: {

@@ -25,10 +25,10 @@ function SettingsSection({ title, children }: { title: string; children: ReactNo
 }
 
 /** 비동기 처리 중에는 다른 설정 작업과 중복 실행을 방지하는 공통 버튼이다. */
-function SettingsButton({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+function SettingsButton({ label, disabled, onPress, primary = false }: { label: string; disabled: boolean; onPress: () => void; primary?: boolean }) {
   return (
-    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="button" style={[styles.button, disabled && styles.disabled]}>
-      <Text style={styles.buttonText}>{label}</Text>
+    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="button" style={[styles.button, primary ? styles.primaryButton : styles.secondaryButton, disabled && styles.disabled]}>
+      <Text style={[styles.buttonText, primary ? styles.primaryButtonText : styles.secondaryButtonText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -163,7 +163,7 @@ export default function SettingsScreen() {
                   </View>
                 </SettingsSection>
               )}
-              <SettingsButton label="설정 저장" disabled={busy} onPress={() => void save()} />
+              <SettingsButton label="설정 저장" disabled={busy} onPress={() => void save()} primary />
 
               <SettingsSection title="운동 기록 백업">
                 <Text style={styles.caption}>CSV는 표 계산용이며 JSON은 기록 복원용입니다. 사진 파일과 외부 연동 ID는 포함되지 않습니다.</Text>
@@ -200,16 +200,20 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F7F8FA' },
   scroll: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: BottomTabInset + 24, alignItems: 'center' },
-  page: { width: '100%', maxWidth: MaxContentWidth, gap: 14 },
-  title: { color: '#191F28', fontSize: 26, fontWeight: '700' },
-  card: { padding: 16, gap: 14, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: BorderColor },
+  page: { width: '100%', maxWidth: MaxContentWidth, gap: 16 },
+  title: { color: '#191F28', fontSize: 25, fontWeight: '700' },
+  card: { padding: 18, gap: 14, backgroundColor: '#fff', borderRadius: 18 },
   heading: { color: '#191F28', fontSize: 17, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   label: { color: '#334155', fontSize: 14, flex: 1 },
   input: { width: 104, borderWidth: 1, borderColor: BorderColor, padding: 10, borderRadius: 10, color: '#191F28', textAlign: 'right', backgroundColor: '#F7F8FA' },
   caption: { color: '#64748B', fontSize: 12, lineHeight: 18 },
-  button: { backgroundColor: AccentColor, padding: 14, borderRadius: 12, alignItems: 'center' },
-  buttonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  button: { padding: 14, borderRadius: 12, alignItems: 'center' },
+  primaryButton: { backgroundColor: AccentColor },
+  secondaryButton: { backgroundColor: '#EEF1F4' },
+  buttonText: { fontWeight: '700', fontSize: 14 },
+  primaryButtonText: { color: '#fff' },
+  secondaryButtonText: { color: '#333D4B' },
   disabled: { opacity: 0.5 },
   status: { backgroundColor: '#E0F2FE', color: '#075985', borderRadius: 10, padding: 12 },
 });

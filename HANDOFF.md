@@ -2,6 +2,16 @@
 
 갱신일: 2026-12-19
 
+## 다음 에이전트 시작 지점
+
+- 최신 작업은 GymScan 화면의 단순한 UI 정리와 네이티브 하단 탭 아이콘 변경이다.
+- `src/components/app-tabs.tsx`에서 홈은 SF `house`/Material `home`, 요약은 SF `chart.bar`/Material `insert_chart_outlined`, 설정은 SF `slider.horizontal.3`/Material `tune` 아이콘을 사용한다. 선택 아이콘과 색상은 Expo Router NativeTabs가 처리한다.
+- 앱이 Android 디버그 빌드 및 연결 기기에 재설치되었는지 아래 검증 결과를 확인한다. 설치 이후 기기에서 탭별 표시 및 탐색은 직접 확인하지 않았다면 검증 완료로 기록하지 않는다.
+- 최근 UI 단순화는 홈, 운동 요약, 설정의 간격·색상·카드·버튼에 반영됐다. 기록 저장·Health Connect·백업 기능의 흐름을 변경하지 않았다.
+- 2026-12-19 UI 재정리에서 홈 소개 영역을 촬영 중심의 밝은 패널로 바꾸고, 최근 기록 제목·개수 표시를 분리했다. 요약 지표 타일·그래프·목표 카드를 테두리 없이 부드러운 표면으로 정돈했다. 설정에서는 저장을 주요 파란 버튼으로 두고 도구 동작은 보조 버튼으로 구분했다.
+- 이어서 작업할 때 이 파일과 `AGENTS.md`, `FUNCTIONAL_SPEC.md`를 먼저 읽고 현재 워킹 트리 변경을 보존한다. Expo SDK 58 API는 버전 고정 공식 문서를 확인한다.
+- 런처 아이콘은 `assets/images/gymscan-app-icon.png`로 통일했다. `app.json` 공통·iOS 아이콘과 Android adaptive foreground를 이 이미지로 연결하고 Android 배경색은 `#071426`으로 맞췄다. iOS 자산 카탈로그 방식 대신 Expo가 정사각형 PNG 아이콘을 생성하도록 설정했다.
+
 ## 1. 프로젝트 현황
 
 GymScan은 유산소 운동기구 계기판을 OCR로 읽고 사용자 검토 후 운동 기록을 로컬에 저장하는 Expo / React Native 앱이다. 운동 분석, 목표 관리, 운동 알림, 홈 화면 위젯, 백업·복원과 Android Health Connect 연동을 제공한다. 별도의 서버나 사용자 계정은 사용하지 않는다.
@@ -147,6 +157,8 @@ Android Health Connect 연동이 홈 저장 흐름과 기록 목록, 설정 탭�
 | Android arm64-v8a 디버그 APK | 빌드 성공 |
 | 연결된 Android 기기 업데이트 설치 | `adb install -r` 성공, 최신 설치 시각 확인 |
 | 연결된 Android 앱 시작 | `Running "main"` 및 최상위 Activity 확인, 검사한 시작 로그에서 React Native 오류 미발견 |
+| 탭 아이콘 변경 | Expo Router SDK 58 공식 Native Tabs API에 맞춰 SF Symbols와 Material 아이콘 적용, lint 및 TypeScript 통과 |
+| 런처 아이콘 갱신 | 공통·iOS PNG 및 Android adaptive icon 설정 갱신, Android prebuild·arm64 디버그 빌드·연결 기기 재설치 성공 (2026-12-19) |
 | iOS 실기기 및 배포 빌드 | 미검증 |
 
 Gradle/CMake 및 일부 라이브러리의 deprecation 경고는 남아 있지만 현재 Android 디버그 빌드는 성공했다. APK 설치 후 기능별 실기기 동작까지 모두 검증했다는 의미는 아니다.

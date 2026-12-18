@@ -163,7 +163,7 @@ export function WorkoutCalendar({ records, today }: { records: WorkoutStatsRecor
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', gap: 12 },
+  panel: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 18, gap: 14 },
   title: { color: '#0F172A', fontWeight: '700', fontSize: 17 },
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: '#F1F5F9', padding: 4, borderRadius: 10 },
   tab: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 8 },

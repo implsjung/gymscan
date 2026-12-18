@@ -64,7 +64,7 @@ export function ProgressDashboard({ records, preferences, now }: { records: Work
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', gap: 12 },
+  card: { backgroundColor: '#fff', borderRadius: 18, padding: 18, gap: 14 },
   title: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   group: { gap: 6 },

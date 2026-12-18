@@ -251,10 +251,10 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.pageWrapper}>
         <View style={styles.hero}>
-          <Text style={styles.brandBadge}>GYMSCAN</Text>
-          <Text style={styles.heroTitle}>운동기구 계기판 스캐너</Text>
+          <Text style={styles.brandBadge}>오늘의 운동</Text>
+          <Text style={styles.heroTitle}>운동 기록을 시작해요</Text>
           <Text style={styles.heroSubtitle}>
-            런닝머신·천국의 계단·사이클 계기판을 촬영해 운동 기록을 남겨보세요.
+            기구 화면을 촬영하면 운동 기록을 간편하게 저장할 수 있어요.
           </Text>
           <View style={styles.primaryActions}>
             <Pressable
@@ -287,7 +287,8 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.listHeader}>
-          <Text style={styles.listTitle}>저장된 운동 기록 ({totalCount})</Text>
+          <Text style={styles.listTitle}>최근 기록</Text>
+          <Text style={styles.recordCount}>{totalCount}개</Text>
           <Text style={styles.storageHint}>
             {Platform.OS === 'web' ? '브라우저 저장소' : '로컬 SQLite'}
           </Text>
@@ -323,21 +324,23 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   hero: {
-    marginHorizontal: 20,
-    marginTop: 14,
-    marginBottom: 22,
-    padding: 4,
-    gap: 9,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 20,
+    padding: 20,
+    borderRadius: 24,
+    backgroundColor: SurfaceColor,
+    gap: 10,
   },
   brandBadge: {
     alignSelf: 'flex-start',
     fontSize: 13,
     fontWeight: '700',
-    color: '#6B7684',
+    color: AccentColor,
     letterSpacing: 0.3,
   },
   heroTitle: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '700',
     color: '#191F28',
   },
@@ -353,8 +356,8 @@ const styles = StyleSheet.create({
   },
   scanButton: {
     flex: 1,
-    height: 52,
-    borderRadius: 14,
+    height: 54,
+    borderRadius: 16,
     backgroundColor: AccentColor,
     justifyContent: 'center',
     alignItems: 'center',
@@ -365,9 +368,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   manualButton: {
-    height: 52,
+    height: 54,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: SurfaceColor,
     borderWidth: 1,
     borderColor: BorderColor,
@@ -385,7 +388,7 @@ const styles = StyleSheet.create({
   },
   sampleButton: {
     flex: 1,
-    height: 36,
+    height: 40,
     borderRadius: 10,
     backgroundColor: '#EEF1F4',
     justifyContent: 'center',
@@ -400,14 +403,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingBottom: 8,
   },
   listTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#191F28',
+    marginRight: 'auto',
   },
+  recordCount: { color: '#6B7684', fontSize: 13, marginRight: 10 },
   storageHint: {
     fontSize: 12,
     color: '#64748B',
