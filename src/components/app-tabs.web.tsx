@@ -1,3 +1,8 @@
+/**
+ * 웹에서 Expo Router의 사용자 정의 탭을 렌더링한다.
+ * 네이티브 탭과 동일한 경로를 제공하고 반응형 컨테이너 및 포커스 스타일을 적용한다.
+ */
+
 import {
   Tabs,
   TabList,
@@ -26,6 +31,9 @@ export default function AppTabs() {
           <TabTrigger name="explore" href="/explore" asChild>
             <TabButton>운동 요약</TabButton>
           </TabTrigger>
+          <TabTrigger name="settings" href="/settings" asChild>
+            <TabButton>설정</TabButton>
+          </TabTrigger>
         </CustomTabList>
       </TabList>
     </Tabs>
@@ -34,7 +42,8 @@ export default function AppTabs() {
 
 type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'>;
 
-export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
+/** Expo Router의 포커스 상태를 선택된 탭의 배경색과 텍스트 색상에 반영한다. */
+function TabButton({ children, isFocused, ...props }: TabButtonProps) {
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
@@ -48,7 +57,8 @@ export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
   );
 }
 
-export function CustomTabList(props: TabListProps) {
+/** 웹 화면에 맞는 너비 제한을 적용한 탭 컨테이너다. */
+function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>
       <ThemedView type="backgroundElement" style={styles.innerContainer}>

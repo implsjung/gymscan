@@ -1,12 +1,16 @@
+/**
+ * Health Connect를 지원하지 않는 iOS와 웹의 플랫폼 대체 구현이다.
+ * 동일한 서비스 계약을 통해 가용성 및 전송 실패 이유를 반환하고 OS 설정 요청을 무시한다.
+ */
+
 import type { WorkoutSessionRecord } from '../types/workout';
 import type {
   HealthConnectAvailability,
   HealthExportResult,
-  HealthWriteRecordType,
 } from './types';
 
 /**
- * Android 외 플랫폼(iOS/Web)에서는 Health Connect를 지원하지 않습니다.
+ * Android 외 플랫폼(iOS/Web)에서는 Health Connect를 지원하지 않는다.
  */
 export async function checkHealthConnectAvailability(): Promise<HealthConnectAvailability> {
   return {
@@ -17,19 +21,10 @@ export async function checkHealthConnectAvailability(): Promise<HealthConnectAva
 }
 
 /**
- * Android 외 플랫폼용 폴백: 항상 false를 반환합니다.
- */
-export async function ensureHealthConnectWritePermissions(
-  _recordTypes: HealthWriteRecordType[]
-): Promise<boolean> {
-  return false;
-}
-
-/**
- * Android 외 플랫폼용 폴백: 미지원 안내를 반환합니다.
+ * Android 외 플랫폼용 폴백: 미지원 안내를 반환한다.
  */
 export async function exportWorkoutToHealthConnect(
-  _session: WorkoutSessionRecord
+  _session: WorkoutSessionRecord, _requestMissing = true
 ): Promise<HealthExportResult> {
   return {
     ok: false,
@@ -39,8 +34,8 @@ export async function exportWorkoutToHealthConnect(
 }
 
 /**
- * Android 외 플랫폼용 폴백: 아무 동작도 하지 않습니다.
+ * Android 외 플랫폼용 폴백: 아무 동작도 하지 않는다.
  */
 export function openHealthSettings(): void {
-  // no-op on non-Android platforms
+  // Android 외 환경에서는 Health Connect 설정 화면이 없으므로 종료한다.
 }

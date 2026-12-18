@@ -1,3 +1,8 @@
+/**
+ * 계기판 OCR 블록을 운동 기구와 운동 지표로 구조화하는 규칙 기반 파서다.
+ * 단위, 공간 근접도, LED 숫자 보정의 우선순위를 적용하고 불확실한 값을 사용자 확인 대상으로 표시한다.
+ */
+
 import type {
   EquipmentType,
   FieldExtractionSource,
@@ -68,8 +73,8 @@ interface ExtractedValue {
 }
 
 /**
- * 7세그먼트 LED 디스플레이에서 자주 발생하는 숫자/시간 오인식 문자를 보정합니다.
- * 라벨 텍스트가 아닌 숫자 값 후보에만 적용해야 합니다.
+ * 7세그먼트 LED 디스플레이에서 자주 발생하는 숫자/시간 오인식 문자를 보정한다.
+ * 라벨 텍스트가 아닌 숫자 값 후보에만 적용해야 한다.
  */
 export function normalizeLedNumberToken(raw: string): string {
   return raw
@@ -86,7 +91,7 @@ export function normalizeLedNumberToken(raw: string): string {
 }
 
 /**
- * `MM:SS` 또는 `HH:MM:SS` 형식의 시간 문자열(LED 노이즈 포함)을 총 초(seconds)로 변환합니다.
+ * `MM:SS` 또는 `HH:MM:SS` 형식의 시간 문자열(LED 노이즈 포함)을 총 초(seconds)로 변환한다.
  */
 export function parseDurationToSeconds(raw: string): number | null {
   const cleaned = normalizeLedNumberToken(raw).replace(/\s+/g, '');
@@ -109,7 +114,7 @@ export function parseDurationToSeconds(raw: string): number | null {
 }
 
 /**
- * 문자열에서 LED 보정 후 첫 번째 숫자(정수/실수)를 추출합니다.
+ * 문자열에서 LED 보정 후 첫 번째 숫자(정수/실수)를 추출한다.
  */
 function parseNumericToken(raw: string): number | null {
   const cleaned = normalizeLedNumberToken(raw);
@@ -120,7 +125,7 @@ function parseNumericToken(raw: string): number | null {
 }
 
 /**
- * 추출된 값이 해당 운동 지표의 허용 범위 안에 있는지 검사합니다.
+ * 추출된 값이 해당 운동 지표의 허용 범위 안에 있는지 검사한다.
  */
 function isWithinFieldBounds(field: MetricFieldKey, value: number): boolean {
   if (field === 'durationSeconds') {
@@ -131,9 +136,16 @@ function isWithinFieldBounds(field: MetricFieldKey, value: number): boolean {
 }
 
 const LED_VALUE_CHAR_CLASS = '[0-9OoDdQIl|!iZzSs$GbBgq.,·•:;]';
+// 고정된 정규식은 OCR 블록마다 생성하지 않고 모듈 초기화 시 재사용한다.
+const VALUE_BLOCK_PATTERN = new RegExp(
+  `^[-+]?${LED_VALUE_CHAR_CLASS}[${LED_VALUE_CHAR_CLASS.slice(1, -1)}\\s]*(?:km\\/h|kph|km|kcal|cal|bpm|rpm|spm|flr|floors?|steps?|watts?|w|%)?$`,
+  'i'
+);
+const LED_FRAGMENT_PATTERN = new RegExp(`^${LED_VALUE_CHAR_CLASS}+$`);
+const LED_TIME_PATTERN = new RegExp(`(${LED_VALUE_CHAR_CLASS}{1,3}[:;]${LED_VALUE_CHAR_CLASS}{2}(?:[:;]${LED_VALUE_CHAR_CLASS}{2})?)`);
 
 /**
- * 텍스트 블록이 라벨 없이 순수한 숫자/시간/단위 값으로만 구성되어 있는지 판별합니다.
+ * 텍스트 블록이 라벨 없이 순수한 숫자/시간/단위 값으로만 구성되어 있는지 판별한다.
  */
 function isPurelyValueBlock(text: string): boolean {
   const stripped = text.trim();
@@ -141,23 +153,20 @@ function isPurelyValueBlock(text: string): boolean {
   if (/^\d{1,3}:[0-5]\d(?::[0-5]\d)?$/.test(normalizeLedNumberToken(stripped))) {
     return true;
   }
-  return new RegExp(
-    `^[-+]?${LED_VALUE_CHAR_CLASS}[${LED_VALUE_CHAR_CLASS.slice(1, -1)}\\s]*(?:km\\/h|kph|km|kcal|cal|bpm|rpm|spm|flr|floors?|steps?|watts?|w|%)?$`,
-    'i'
-  ).test(stripped);
+  return VALUE_BLOCK_PATTERN.test(stripped);
 }
 
 /**
- * 텍스트가 7세그먼트 LED 숫자 또는 구분자 조각인지 확인합니다.
+ * 텍스트가 7세그먼트 LED 숫자 또는 구분자 조각인지 확인한다.
  */
 function isLedFragment(text: string): boolean {
   const stripped = text.trim();
   if (!stripped) return false;
-  return new RegExp(`^${LED_VALUE_CHAR_CLASS}+$`).test(stripped);
+  return LED_FRAGMENT_PATTERN.test(stripped);
 }
 
 /**
- * 두 바운딩 박스를 모두 감싸는 하나의 합집합 바운딩 박스를 반환합니다.
+ * 두 바운딩 박스를 모두 감싸는 하나의 합집합 바운딩 박스를 반환한다.
  */
 function mergeBoxes(a: OcrBoundingBox, b: OcrBoundingBox): OcrBoundingBox {
   const left = Math.min(a.left, b.left);
@@ -179,7 +188,7 @@ function mergeBoxes(a: OcrBoundingBox, b: OcrBoundingBox): OcrBoundingBox {
 }
 
 /**
- * 같은 가로 행에서 분리되어 인식된 7세그먼트 LED 숫자 조각을 하나로 병합합니다.
+ * 같은 가로 행에서 분리되어 인식된 7세그먼트 LED 숫자 조각을 하나로 병합한다.
  * 예: `"35"` + `":"` + `"20"` → `"35:20"`, `"5"` + `"."` + `"42"` → `"5.42"`
  */
 export function mergeAdjacentLedTokens(blocks: OcrBlock[]): OcrBlock[] {
@@ -244,7 +253,7 @@ export function mergeAdjacentLedTokens(blocks: OcrBlock[]): OcrBlock[] {
 }
 
 /**
- * 특정 지표 라벨과 연결된 값에서 LED 콜론(`:`)이나 소수점(`.`) 누락을 복원합니다.
+ * 특정 지표 라벨과 연결된 값에서 LED 콜론(`:`)이나 소수점(`.`) 누락을 복원한다.
  * 예: TIME 아래 `3520` → `35:20`, DIST 아래 `542` → `5.42`, SPEED 아래 `85` → `8.5`
  */
 function inferLedValue(
@@ -314,9 +323,54 @@ function inferLedValue(
   return null;
 }
 
+// 지표별 단위 패턴을 선언해 모든 OCR 블록에서 재사용한다.
+const NUM_CAPTURE = `([0-9OoDdQIl|!iZzSs$GbBgq.,·•]+)`;
+const UNIT_RULES: { field: MetricFieldKey; regex: RegExp }[] = [
+  {
+    field: 'speedKmh',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*(?:KM\\/H|KPH)\\b`, 'i'),
+  },
+  {
+    field: 'distanceKm',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*KM\\b(?!\\s*\\/)`, 'i'),
+  },
+  {
+    field: 'caloriesKcal',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*(?:KCAL|CAL)\\b`, 'i'),
+  },
+  {
+    field: 'heartRateBpm',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*BPM\\b`, 'i'),
+  },
+  {
+    field: 'rpm',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*RPM\\b`, 'i'),
+  },
+  {
+    field: 'spm',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*(?:SPM|STEPS?\\/MIN)\\b`, 'i'),
+  },
+  {
+    field: 'floors',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*(?:FLOORS?|FLRS?|층)\\b`, 'i'),
+  },
+  {
+    field: 'steps',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*(?:STEPS?|스텝)\\b`, 'i'),
+  },
+  {
+    field: 'watts',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*(?:WATTS?|W)\\b`, 'i'),
+  },
+  {
+    field: 'inclinePercent',
+    regex: new RegExp(`${NUM_CAPTURE}\\s*%`),
+  },
+];
+
 /**
  * `KM/H`, `KCAL`, `KM`, `BPM`, `RPM`, `SPM`, `FLOORS`, `MM:SS`처럼
- * 단위나 시간 형식이 명시된 블록에서 값을 우선 추출합니다.
+ * 단위나 시간 형식이 명시된 블록에서 값을 우선 추출한다.
  */
 function extractByExplicitUnit(
   blocks: OcrBlock[],
@@ -330,11 +384,7 @@ function extractByExplicitUnit(
       typeof block.confidence === 'number' &&
       block.confidence < MIN_OCR_CONFIDENCE;
 
-    const timeToken = text.match(
-      new RegExp(
-        `(${LED_VALUE_CHAR_CLASS}{1,3}[:;]${LED_VALUE_CHAR_CLASS}{2}(?:[:;]${LED_VALUE_CHAR_CLASS}{2})?)`
-      )
-    );
+    const timeToken = text.match(LED_TIME_PATTERN);
     if (timeToken) {
       const seconds = parseDurationToSeconds(timeToken[1]);
       if (seconds !== null && isWithinFieldBounds('durationSeconds', seconds)) {
@@ -350,51 +400,8 @@ function extractByExplicitUnit(
       }
     }
 
-    const numCapture = `([0-9OoDdQIl|!iZzSs$GbBgq.,·•]+)`;
-    const unitRules: { field: MetricFieldKey; regex: RegExp }[] = [
-      {
-        field: 'speedKmh',
-        regex: new RegExp(`${numCapture}\\s*(?:KM\\/H|KPH)\\b`, 'i'),
-      },
-      {
-        field: 'distanceKm',
-        regex: new RegExp(`${numCapture}\\s*KM\\b(?!\\s*\\/)`, 'i'),
-      },
-      {
-        field: 'caloriesKcal',
-        regex: new RegExp(`${numCapture}\\s*(?:KCAL|CAL)\\b`, 'i'),
-      },
-      {
-        field: 'heartRateBpm',
-        regex: new RegExp(`${numCapture}\\s*BPM\\b`, 'i'),
-      },
-      {
-        field: 'rpm',
-        regex: new RegExp(`${numCapture}\\s*RPM\\b`, 'i'),
-      },
-      {
-        field: 'spm',
-        regex: new RegExp(`${numCapture}\\s*(?:SPM|STEPS?\\/MIN)\\b`, 'i'),
-      },
-      {
-        field: 'floors',
-        regex: new RegExp(`${numCapture}\\s*(?:FLOORS?|FLRS?|층)\\b`, 'i'),
-      },
-      {
-        field: 'steps',
-        regex: new RegExp(`${numCapture}\\s*(?:STEPS?|스텝)\\b`, 'i'),
-      },
-      {
-        field: 'watts',
-        regex: new RegExp(`${numCapture}\\s*(?:WATTS?|W)\\b`, 'i'),
-      },
-      {
-        field: 'inclinePercent',
-        regex: new RegExp(`${numCapture}\\s*%`),
-      },
-    ];
 
-    for (const rule of unitRules) {
+    for (const rule of UNIT_RULES) {
       const match = text.match(rule.regex);
       if (!match) continue;
       const num = parseNumericToken(match[1]);
@@ -416,8 +423,8 @@ function extractByExplicitUnit(
 }
 
 /**
- * 라벨 박스와 후보 숫자 박스 간의 공간적 근접도 점수를 계산합니다.
- * 점수가 낮을수록 가까운 매칭이며, 허용 범위를 벗어나면 `Infinity`를 반환합니다.
+ * 라벨 박스와 후보 숫자 박스 간의 공간적 근접도 점수를 계산한다.
+ * 점수가 낮을수록 가까운 매칭이며, 허용 범위를 벗어나면 `Infinity`를 반환한다.
  */
 function scoreLabelToValueBox(
   labelBox: OcrBoundingBox,
@@ -451,7 +458,7 @@ function scoreLabelToValueBox(
 
 /**
  * 라벨 블록(`TIME`, `DIST`, `FLOORS` 등)과 인접한 값 블록을
- * 전역 최소 거리 점수 순으로 매칭해 인접 컬럼 간 값 뺏김을 방지합니다.
+ * 전역 최소 거리 점수 순으로 매칭해 인접 컬럼 간 값 뺏김을 방지한다.
  */
 function extractByLabelProximity(
   blocks: OcrBlock[],
@@ -460,17 +467,17 @@ function extractByLabelProximity(
 ): ExtractedValue[] {
   const results: ExtractedValue[] = [];
   const candidatePairs: { score: number; extracted: ExtractedValue }[] = [];
+  // 값 블록과 라벨 후보를 처음 한 번만 분류하여 지표 및 라벨별 탐색에서 반복 정규식 검사를 줄인다.
+  const unmatchedBlocks = blocks.filter((block) => !usedBlockIds.has(block.id));
+  const valueBlocks = unmatchedBlocks.filter((block) => isPurelyValueBlock(block.text));
+  const valueIds = new Set(valueBlocks.map((block) => block.id));
+  const labels = unmatchedBlocks.filter((block) => !valueIds.has(block.id));
 
   for (const field of ALL_METRIC_FIELDS) {
     if (alreadyMatchedFields.has(field)) continue;
 
     const labelPattern = LABEL_PATTERNS[field];
-    const labelBlocks = blocks.filter(
-      (b) =>
-        !usedBlockIds.has(b.id) &&
-        !isPurelyValueBlock(b.text) &&
-        labelPattern.test(b.text)
-    );
+    const labelBlocks = labels.filter((block) => labelPattern.test(block.text));
     if (labelBlocks.length === 0) continue;
 
     for (const labelBlock of labelBlocks) {
@@ -496,14 +503,7 @@ function extractByLabelProximity(
       }
 
       // 2. 주변에 분리된 숫자 블록을 좌표 거리 기준으로 탐색
-      for (const candidate of blocks) {
-        if (candidate.id === labelBlock.id || usedBlockIds.has(candidate.id)) {
-          continue;
-        }
-        if (!isPurelyValueBlock(candidate.text)) {
-          continue;
-        }
-
+      for (const candidate of valueBlocks) {
         const parsed = inferLedValue(field, candidate.text);
         if (parsed === null) continue;
 
@@ -548,7 +548,7 @@ function extractByLabelProximity(
 }
 
 /**
- * OCR 원문 키워드와 추출된 지표 조합을 바탕으로 운동 기구 종류를 추론합니다.
+ * OCR 원문 키워드와 추출된 지표 조합을 바탕으로 운동 기구 종류를 추론한다.
  */
 export function inferEquipmentType(
   rawText: string,
@@ -589,9 +589,9 @@ export function inferEquipmentType(
 }
 
 /**
- * 정규화된 OCR 블록 목록을 받아 구조화된 운동 기록 초안을 생성합니다.
+ * 정규화된 OCR 블록 목록을 받아 구조화된 운동 기록 초안을 생성한다.
  * 분리된 7세그먼트 LED 토큰 병합, 오인식 문자 보정, 누락된 콜론/소수점 추론을 수행하며
- * 확인이 필요한 항목은 `lowConfidenceFields`에 포함합니다.
+ * 확인이 필요한 항목은 `lowConfidenceFields`에 포함한다.
  */
 export function parseWorkoutOcrBlocks(rawBlocks: OcrBlock[]): ParsedWorkoutDraft {
   const blocks = mergeAdjacentLedTokens(rawBlocks);

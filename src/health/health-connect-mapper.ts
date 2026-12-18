@@ -1,8 +1,13 @@
+/**
+ * GymScan 운동 기록을 Android Health Connect의 표준 운동·칼로리·거리·걸음·층수 레코드로 변환한다.
+ * 세션의 운동 일시와 시간, 로컬 ID를 이용하여 시간 범위와 재전송용 식별자를 생성한다.
+ */
+
 import type { EquipmentType, WorkoutSessionInput } from '../types/workout';
 import type { HealthWriteRecordType } from './types';
 
 /**
- * Android Health Connect `ExerciseType` 정수 상수입니다.
+ * Android Health Connect `ExerciseType` 정수 상수이다.
  * (`react-native-health-connect/src/constants.ts` 기준)
  */
 export const HEALTH_CONNECT_EXERCISE_TYPE = {
@@ -74,14 +79,14 @@ export type MappedHealthConnectRecord =
   | MappedFloorsClimbedRecord;
 
 export interface BuildHealthRecordsOptions {
-  /** 로컬 DB 세션 ID가 있으면 멱등성 보장을 위해 `clientRecordId`를 부여합니다. */
+  /** 로컬 DB 세션 ID가 있으면 멱등성 보장을 위해 `clientRecordId`를 부여한다. */
   sessionId?: number;
   /** 운동 시간이 누락/0일 때 사용할 최소 기본 시간(초). 기본값 60초. */
   fallbackDurationSeconds?: number;
 }
 
 /**
- * GymScan 기구 타입을 Health Connect `ExerciseType` 상수로 변환합니다.
+ * GymScan 기구 타입을 Health Connect `ExerciseType` 상수로 변환한다.
  */
 export function mapEquipmentToExerciseType(
   equipmentType: EquipmentType,
@@ -157,7 +162,7 @@ function makeClientMetadata(
 }
 
 /**
- * GymScan 운동 세션을 Health Connect `insertRecords` 입력 배열로 변환합니다.
+ * GymScan 운동 세션을 Health Connect `insertRecords` 입력 배열로 변환한다.
  */
 export function buildHealthConnectRecords(
   session: Pick<

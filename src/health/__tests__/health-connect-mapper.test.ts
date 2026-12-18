@@ -1,3 +1,8 @@
+/**
+ * 운동기구별 Health Connect 유형 변환, 메모 구성, 기록별 전송 필드를 검증한다.
+ * 누락된 운동 시간과 로컬 ID를 이용한 중복 방지 식별자 생성 사례도 포함한다.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 

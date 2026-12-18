@@ -1,7 +1,12 @@
+/**
+ * ML Kit에서 제공하는 서로 다른 사각형 및 텍스트 블록 구조를 공통 좌표 모델로 변환한다.
+ * 라틴·한글 인식 결과의 겹치는 텍스트를 정리하여 운동 파서의 입력이 일관되도록 한다.
+ */
+
 import type { OcrBlock, OcrBoundingBox } from '../types/workout';
 
 /**
- * React Native ML Kit / Vision OCR 라이브러리가 반환하는 사각형 좌표 형식입니다.
+ * React Native ML Kit / Vision OCR 라이브러리가 반환하는 사각형 좌표 형식이다.
  */
 export interface RawOcrRectLike {
   left?: number;
@@ -15,7 +20,7 @@ export interface RawOcrRectLike {
 }
 
 /**
- * OCR 꼭짓점 좌표 형식입니다.
+ * OCR 꼭짓점 좌표 형식이다.
  */
 export interface RawOcrPointLike {
   x: number;
@@ -23,7 +28,7 @@ export interface RawOcrPointLike {
 }
 
 /**
- * 네이티브 OCR 라이브러리의 블록/라인 원시 객체 형식입니다.
+ * 네이티브 OCR 라이브러리의 블록/라인 원시 객체 형식이다.
  */
 export interface RawOcrBlockLike {
   text?: string;
@@ -37,7 +42,7 @@ export interface RawOcrBlockLike {
 }
 
 /**
- * 네이티브 OCR 엔진의 전체 반환 결과 형식입니다.
+ * 네이티브 OCR 엔진의 전체 반환 결과 형식이다.
  */
 export interface RawOcrResultLike {
   text?: string;
@@ -46,7 +51,7 @@ export interface RawOcrResultLike {
 
 /**
  * 다양한 사각형(`frame`, `boundingBox`, `rect`) 또는 `cornerPoints` 좌표를
- * 공통 `OcrBoundingBox` 형식으로 정규화합니다. 좌표가 없거나 유효하지 않으면 `null`을 반환합니다.
+ * 공통 `OcrBoundingBox` 형식으로 정규화한다. 좌표가 없거나 유효하지 않으면 `null`을 반환한다.
  */
 export function normalizeBoundingBox(
   block: RawOcrBlockLike
@@ -101,7 +106,7 @@ export function normalizeBoundingBox(
 }
 
 /**
- * 좌상단·우하단 좌표로 너비·높이·중심점을 계산해 `OcrBoundingBox`를 생성합니다.
+ * 좌상단·우하단 좌표로 너비·높이·중심점을 계산해 `OcrBoundingBox`를 생성한다.
  */
 function buildBox(
   left: number,
@@ -133,8 +138,8 @@ function buildBox(
 }
 
 /**
- * 네이티브 OCR 결과를 정규화된 `OcrBlock[]`로 변환합니다.
- * 계기판에서는 라벨과 숫자가 하나의 문단 블록으로 묶이는 경우가 많아 줄(`lines`) 단위를 우선 사용합니다.
+ * 네이티브 OCR 결과를 정규화된 `OcrBlock[]`로 변환한다.
+ * 계기판에서는 라벨과 숫자가 하나의 문단 블록으로 묶이는 경우가 많아 줄(`lines`) 단위를 우선 사용한다.
  */
 export function adaptMlKitResultToOcrBlocks(
   result: RawOcrResultLike | RawOcrBlockLike[]
@@ -169,8 +174,8 @@ export function adaptMlKitResultToOcrBlocks(
 }
 
 /**
- * 라틴/한글 모델의 OCR 결과를 중복 없이 병합합니다.
- * 겹치는 영역은 한글이 포함된 결과를 우선하고, 그 외 계기판 라벨과 LED 숫자는 라틴 결과를 유지합니다.
+ * 라틴/한글 모델의 OCR 결과를 중복 없이 병합한다.
+ * 겹치는 영역은 한글이 포함된 결과를 우선하고, 그 외 계기판 라벨과 LED 숫자는 라틴 결과를 유지한다.
  */
 export function mergeOcrScriptBlocks(
   latinBlocks: OcrBlock[],
@@ -194,11 +199,12 @@ export function mergeOcrScriptBlocks(
     }
   }
 
-  return merged;
+  // 두 모델은 각각 ocr-0부터 ID를 생성한다. 병합 이후 고유 ID를 다시 부여해 값 매칭 중 다른 영역을 같은 블록으로 취급하지 않도록 한다.
+  return merged.map((block, index) => ({ ...block, id: `ocr-${index}` }));
 }
 
 /**
- * 두 바운딩 박스가 작은 쪽 면적의 60% 이상 겹치는지 판별합니다.
+ * 두 바운딩 박스가 작은 쪽 면적의 60% 이상 겹치는지 판별한다.
  */
 function boxesOverlap(a: OcrBoundingBox, b: OcrBoundingBox): boolean {
   const intersectionWidth = Math.max(

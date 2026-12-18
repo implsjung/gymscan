@@ -1,3 +1,8 @@
+/**
+ * Android 및 iOS에서 SQLite 운동 기록을 조회·생성·수정·삭제하는 저장소다.
+ * 기존 DB 컬럼 마이그레이션과 이미지 영구 저장, 동기화 버전 검사 및 최소 통계 조회의 책임을 가진다.
+ */
+
 import * as SQLite from 'expo-sqlite';
 import {
   deleteWorkoutImage,
@@ -8,6 +13,7 @@ import type {
   MetricFieldKey,
   WorkoutSessionInput,
   WorkoutSessionRecord,
+  WorkoutStatsRecord,
 } from '../types/workout';
 
 const DB_NAME = 'gymscan_workouts.db';
@@ -16,7 +22,7 @@ async function cleanupWorkoutImage(uri: string | null): Promise<void> {
   try {
     await deleteWorkoutImage(uri);
   } catch {
-    // 파일 정리 실패가 기록 저장소 작업 결과를 바꾸지 않게 합니다.
+    // 파일 정리 실패가 기록 저장소 작업 결과를 바꾸지 않게 한다.
   }
 }
 
@@ -47,7 +53,7 @@ interface WorkoutSessionRow {
 }
 
 /**
- * 기존 SQLite DB에 Health Connect 동기화 상태 컬럼이 없으면 추가합니다.
+ * 기존 SQLite DB에 Health Connect 동기화 상태 컬럼이 없으면 추가한다.
  */
 async function ensureHealthSyncColumns(
   db: SQLite.SQLiteDatabase
@@ -72,7 +78,7 @@ async function ensureHealthSyncColumns(
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 /**
- * 로컬 SQLite 데이터베이스를 열고 `workout_sessions` 테이블 및 인덱스를 초기화합니다.
+ * 로컬 SQLite 데이터베이스를 열고 `workout_sessions` 테이블 및 인덱스를 초기화한다.
  */
 export async function getWorkoutDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
@@ -109,14 +115,26 @@ export async function getWorkoutDatabase(): Promise<SQLite.SQLiteDatabase> {
           ON workout_sessions (exercised_at DESC);
       `);
       await ensureHealthSyncColumns(db);
+      // 날짜 범위 조회는 julianday 표현식을 사용하므로 일반 문자열 인덱스만으로는 최적화되지 않는다.
+      // 기존 데이터에 SQLite가 인덱싱할 수 없는 날짜가 있으면 인덱스 생성을 건너뛰고 조회 동작을 유지한다.
+      try {
+        await db.execAsync(`CREATE INDEX IF NOT EXISTS idx_workout_sessions_exercised_julian
+          ON workout_sessions (julianday(exercised_at) DESC, id DESC)`);
+      } catch {
+        // 인덱스는 성능 개선용이며 기존 데이터나 DB 연결의 필수 조건이 아니다.
+      }
       return db;
-    })();
+    })().catch((error: unknown) => {
+      // 일시적인 DB 초기화 오류가 발생하면 다음 조회에서 연결을 다시 시도할 수 있게 한다.
+      dbPromise = null;
+      throw error;
+    });
   }
   return dbPromise;
 }
 
 /**
- * JSON 문자열로 저장된 확인 필요 필드 목록을 파싱합니다.
+ * JSON 문자열로 저장된 확인 필요 필드 목록을 파싱한다.
  */
 function parseLowConfidenceFields(raw: string): MetricFieldKey[] {
   try {
@@ -128,7 +146,7 @@ function parseLowConfidenceFields(raw: string): MetricFieldKey[] {
 }
 
 /**
- * SQLite 테이블 행(`WorkoutSessionRow`)을 앱 모델(`WorkoutSessionRecord`)로 변환합니다.
+ * SQLite 테이블 행(`WorkoutSessionRow`)을 앱 모델(`WorkoutSessionRecord`)로 변환한다.
  */
 function mapRowToRecord(row: WorkoutSessionRow): WorkoutSessionRecord {
   return {
@@ -179,13 +197,13 @@ async function migrateWorkoutImage(
     );
     return { ...row, cropped_image_uri: persistentUri };
   } catch {
-    // 이미지 이전에 실패해도 운동 기록 조회는 계속 가능하게 둡니다.
+    // 이미지 이전에 실패해도 운동 기록 조회는 계속 가능하게 둔다.
     return row;
   }
 }
 
 /**
- * 새 운동 기록을 SQLite에 저장하고 생성된 레코드를 반환합니다.
+ * 새 운동 기록을 SQLite에 저장하고 생성된 레코드를 반환한다.
  */
 export async function createWorkoutSession(
   input: WorkoutSessionInput
@@ -255,7 +273,7 @@ export async function createWorkoutSession(
 }
 
 /**
- * 저장된 운동 기록을 `exercised_at` 내림차순으로 조회합니다.
+ * 저장된 운동 기록을 `exercised_at` 내림차순으로 조회한다.
  */
 export async function listWorkoutSessions(
   limit = 100,
@@ -273,7 +291,7 @@ export async function listWorkoutSessions(
   return migratedRows.map(mapRowToRecord);
 }
 
-/** 저장된 전체 운동 기록 개수를 반환합니다. */
+/** 저장된 전체 운동 기록 개수를 반환한다. */
 export async function countWorkoutSessions(): Promise<number> {
   const db = await getWorkoutDatabase();
   const row = await db.getFirstAsync<{ total: number }>(
@@ -282,8 +300,41 @@ export async function countWorkoutSessions(): Promise<number> {
   return row?.total ?? 0;
 }
 
+/** 운동 일시가 지정된 구간에 속하는 기록을 조회한다. */
+export async function listWorkoutSessionsInRange(start: Date, end: Date): Promise<WorkoutSessionRecord[]> {
+  const db = await getWorkoutDatabase();
+  const rows = await db.getAllAsync<WorkoutSessionRow>(
+    `SELECT * FROM workout_sessions
+     WHERE julianday(exercised_at) >= julianday(?) AND julianday(exercised_at) < julianday(?)
+     ORDER BY julianday(exercised_at) DESC, id DESC`,
+    start.toISOString(), end.toISOString()
+  );
+  return rows.map(mapRowToRecord);
+}
+
 /**
- * 기본 키 ID로 단건 운동 기록을 조회합니다.
+ * 운동 통계에 필요한 수치만 조회한다. OCR 원문과 이미지 경로를 읽거나 이전 이미지 파일을 이동할 필요가 없다.
+ * julianday 비교를 사용하여 이전 저장 버전에서 발생한 시간대 표기 차이도 일관되게 처리한다.
+ */
+export async function listWorkoutStatsInRange(start: Date, end: Date): Promise<WorkoutStatsRecord[]> {
+  const db = await getWorkoutDatabase();
+  const rows = await db.getAllAsync<Pick<WorkoutSessionRow, 'id' | 'equipment_type' | 'exercised_at' | 'duration_seconds' | 'distance_km' | 'calories_kcal' | 'floors' | 'steps'>>(
+    `SELECT id, equipment_type, exercised_at, duration_seconds, distance_km, calories_kcal, floors, steps
+     FROM workout_sessions
+     WHERE julianday(exercised_at) >= julianday(?) AND julianday(exercised_at) < julianday(?)
+     ORDER BY julianday(exercised_at) DESC, id DESC`,
+    start.toISOString(), end.toISOString()
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    equipmentType: row.equipment_type as EquipmentType,
+    exercisedAt: row.exercised_at,
+    metrics: { durationSeconds: row.duration_seconds, distanceKm: row.distance_km, caloriesKcal: row.calories_kcal, floors: row.floors, steps: row.steps },
+  }));
+}
+
+/**
+ * 기본 키 ID로 단건 운동 기록을 조회한다.
  */
 export async function getWorkoutSessionById(
   id: number
@@ -298,7 +349,7 @@ export async function getWorkoutSessionById(
 }
 
 /**
- * 사용자가 수정한 내용으로 기존 운동 기록을 갱신합니다.
+ * 사용자가 수정한 내용으로 기존 운동 기록을 갱신한다.
  */
 export async function updateWorkoutSession(
   id: number,
@@ -369,7 +420,7 @@ export async function updateWorkoutSession(
 }
 
 /**
- * 기본 키 ID에 해당하는 운동 기록을 SQLite에서 삭제합니다.
+ * 기본 키 ID에 해당하는 운동 기록을 SQLite에서 삭제한다.
  */
 export async function deleteWorkoutSession(id: number): Promise<void> {
   const db = await getWorkoutDatabase();
@@ -379,22 +430,25 @@ export async function deleteWorkoutSession(id: number): Promise<void> {
 }
 
 /**
- * 외부 헬스 플랫폼(Health Connect) 내보내기 완료 상태와 레코드 ID를 저장합니다.
+ * 외부 헬스 플랫폼(Health Connect) 내보내기 완료 상태와 레코드 ID를 저장한다.
  */
 export async function markWorkoutSessionHealthSynced(
   id: number,
   healthConnectRecordId: string,
-  syncedAt = new Date().toISOString()
+  syncedAt = new Date().toISOString(),
+  expectedUpdatedAt?: string
 ): Promise<WorkoutSessionRecord | null> {
   const db = await getWorkoutDatabase();
-  await db.runAsync(
+  const result = await db.runAsync(
     `UPDATE workout_sessions
-     SET health_connect_record_id = ?, health_synced_at = ?, updated_at = ?
-     WHERE id = ?`,
+     SET health_connect_record_id = ?, health_synced_at = ?
+     WHERE id = ? AND (? IS NULL OR updated_at = ?)`,
     healthConnectRecordId,
     syncedAt,
-    syncedAt,
-    id
+    id,
+    expectedUpdatedAt ?? null,
+    expectedUpdatedAt ?? null
   );
+  if (result.changes === 0) return null;
   return getWorkoutSessionById(id);
 }

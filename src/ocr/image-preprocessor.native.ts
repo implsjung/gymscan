@@ -1,28 +1,22 @@
+/**
+ * 카메라 프리뷰 ROI에서 계기판만 크롭하고 이미지 크기와 인코딩을 조정한다.
+ * 대형 이미지의 OCR 처리 비용을 줄이면서 LED 숫자의 해상도를 유지한다.
+ */
+
 import {
   type Action,
   SaveFormat,
   manipulateAsync,
 } from 'expo-image-manipulator';
 
-import { computeImageCropRect, type NormalizedRoi } from './roi-math';
+import { computeImageCropRect } from './roi-math';
+import type { PreprocessDashboardParams } from './image-preprocessor';
 
-const MAX_OCR_IMAGE_WIDTH = 1600;
-
-/**
- * 계기판 이미지 전처리 함수에 전달하는 파라미터입니다.
- */
-export interface PreprocessDashboardParams {
-  uri: string;
-  imageWidth: number;
-  imageHeight: number;
-  previewWidth?: number;
-  previewHeight?: number;
-  roi?: NormalizedRoi;
-}
+const MAX_OCR_IMAGE_WIDTH = 2200;
 
 /**
- * 촬영된 사진을 카메라 가이드 영역(ROI)으로 크롭하고 가로 최대 1600px로 리사이즈합니다.
- * 배경 잡음을 줄여 LED 계기판 OCR 속도와 정확도를 높입니다.
+ * 촬영된 사진을 카메라 가이드 영역(ROI)으로 크롭하고 가로 최대 2200px로 리사이즈한다.
+ * 배경 잡음을 줄여 LED 계기판 OCR 속도와 정확도를 높이다.
  */
 export async function preprocessDashboardImage(
   params: PreprocessDashboardParams
@@ -56,7 +50,7 @@ export async function preprocessDashboardImage(
   }
 
   const result = await manipulateAsync(uri, actions, {
-    compress: 0.92,
+    compress: 1,
     format: SaveFormat.JPEG,
   });
 

@@ -8,6 +8,7 @@
     "scheme": "gymscan",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.anonymous.gymscan",
       "icon": "./assets/expo.icon"
     },
     "android": {
@@ -37,9 +38,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#071426",
+          "image": "./assets/images/gymscan-splash-mark.png",
+          "imageWidth": 112,
+          "resizeMode": "contain"
         }
       ],
       [
@@ -58,6 +60,9 @@
       ],
       "expo-sqlite",
       "react-native-health-connect",
+      "expo-notifications",
+      "expo-sharing",
+      ["expo-widgets", { "enableAndroid": true, "widgets": [{ "name": "WorkoutWidget", "displayName": "GymScan 운동 요약", "description": "이번 주 운동량과 계기판 촬영 바로가기", "ios": { "supportedFamilies": ["systemSmall", "systemMedium"] } }] }],
       [
         "expo-build-properties",
         {

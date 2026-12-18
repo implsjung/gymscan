@@ -1,3 +1,8 @@
+/**
+ * Android Health Connect SDK를 초기화하고 필요한 쓰기 권한을 확인하여 기록을 전송한다.
+ * 라이브러리의 단일 유형 등록 제한에 맞춰 순차 전송하고 부분 실패 시 같은 식별자로 재시도할 수 있게 한다.
+ */
+
 import {
   SdkAvailabilityStatus,
   getGrantedPermissions,
@@ -17,7 +22,7 @@ import type {
 } from './types';
 
 /**
- * 현재 Android 기기에서 Health Connect SDK를 사용할 수 있는지 확인합니다.
+ * 현재 Android 기기에서 Health Connect SDK를 사용할 수 있는지 확인한다.
  */
 export async function checkHealthConnectAvailability(): Promise<HealthConnectAvailability> {
   try {
@@ -50,10 +55,10 @@ export async function checkHealthConnectAvailability(): Promise<HealthConnectAva
 }
 
 /**
- * 지정된 레코드 타입에 대한 Health Connect 쓰기 권한을 확인하고, 부족한 권한만 요청합니다.
+ * 지정된 레코드 타입에 대한 Health Connect 쓰기 권한을 확인하고, 부족한 권한만 요청한다.
  */
-export async function ensureHealthConnectWritePermissions(
-  recordTypes: HealthWriteRecordType[]
+async function ensureHealthConnectWritePermissions(
+  recordTypes: HealthWriteRecordType[], requestMissing = true
 ): Promise<boolean> {
   const initialized = await initialize();
   if (!initialized) {
@@ -77,6 +82,7 @@ export async function ensureHealthConnectWritePermissions(
   if (missingPermissions.length === 0) {
     return true;
   }
+  if (!requestMissing) return false;
 
   const newlyGranted = await requestPermission(missingPermissions);
   const newlyGrantedSet = new Set(
@@ -90,10 +96,10 @@ export async function ensureHealthConnectWritePermissions(
 
 /**
  * GymScan 운동 기록을 Android Health Connect에 내보냅니다.
- * 삼성 헬스에서 이 기록을 보려면 삼성 헬스 설정 → Health Connect 읽기 권한이 켜져 있어야 합니다.
+ * 삼성 헬스에서 이 기록을 보려면 삼성 헬스 설정 → Health Connect 읽기 권한이 켜져 있어야 한다.
  */
 export async function exportWorkoutToHealthConnect(
-  session: WorkoutSessionRecord
+  session: WorkoutSessionRecord, requestMissing = true
 ): Promise<HealthExportResult> {
   const availability = await checkHealthConnectAvailability();
   if (!availability.available) {
@@ -120,7 +126,7 @@ export async function exportWorkoutToHealthConnect(
 
   try {
     const hasPermissions = await ensureHealthConnectWritePermissions(
-      mapped.requiredWriteTypes
+      mapped.requiredWriteTypes, requestMissing
     );
     if (!hasPermissions) {
       return {
@@ -130,8 +136,28 @@ export async function exportWorkoutToHealthConnect(
       };
     }
 
-    const insertedIds = await insertRecords(mapped.records);
-    const primaryRecordId = insertedIds[0] ?? `gymscan_exercise_${session.id}`;
+    const insertedIds: string[] = [];
+    let primaryRecordId = `gymscan_exercise_${session.id}`;
+    // 라이브러리는 insertRecords 한 번에 동일한 기록 유형만 받는다.
+    // 같은 클라이언트 ID와 수정 버전을 유지하여 일부 전송 실패 후에도 중복 없이 다시 요청할 수 있게 한다.
+    for (const record of mapped.records) {
+      try {
+        const ids = await insertRecords([{
+          ...record,
+          metadata: {
+            ...record.metadata,
+            clientRecordVersion: Date.parse(session.updatedAt),
+          },
+        }]);
+        insertedIds.push(...ids);
+        if (record.recordType === 'ExerciseSession' && ids[0]) {
+          primaryRecordId = ids[0];
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`${record.recordType} 전송 실패: ${message}`);
+      }
+    }
     return {
       ok: true,
       recordId: primaryRecordId,

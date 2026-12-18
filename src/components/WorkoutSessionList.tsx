@@ -1,7 +1,13 @@
-import React, { memo } from 'react';
+/**
+ * 로컬 운동 기록의 가상화 목록을 표시한다.
+ * 페이지 추가 조회, 수정·삭제, Health Connect 전송 상태 및 빈 목록·오류 상태를 전달받는다.
+ */
+
+import { memo, useCallback } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  type ListRenderItemInfo,
   Platform,
   Pressable,
   StyleSheet,
@@ -10,16 +16,8 @@ import {
 } from 'react-native';
 
 import { BottomTabInset } from '@/constants/theme';
-import type { EquipmentType, WorkoutSessionRecord } from '@/types/workout';
-
-const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
-  treadmill: '런닝머신',
-  stair_climber: '천국의 계단',
-  cycle: '실내 사이클',
-  elliptical: '일립티컬',
-  rower: '로잉머신',
-  other: '기타',
-};
+import type { WorkoutSessionRecord } from '@/types/workout';
+import { equipmentLabels, formatClockDuration } from '@/constants/workout';
 
 interface WorkoutSessionListProps {
   sessions: WorkoutSessionRecord[];
@@ -31,22 +29,15 @@ interface WorkoutSessionListProps {
   onLoadMore: () => void;
   onEdit: (session: WorkoutSessionRecord) => void;
   onDelete: (id: number) => void;
+  onHealthExport?: (session: WorkoutSessionRecord) => void;
+  syncingSessionId?: number | null;
 }
 
-function formatSeconds(seconds: number | null): string {
-  if (seconds === null) return '-';
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-  const mm = String(mins).padStart(2, '0');
-  const ss = String(secs).padStart(2, '0');
-  return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
+/** 실제 기록된 지표만 목록에 표시한다. 빈 값은 생략하고 0은 유효한 기록으로 취급한다. */
 function buildMetricSummary(item: WorkoutSessionRecord): string[] {
   const parts: string[] = [];
   const { metrics } = item;
-  if (metrics.durationSeconds !== null) parts.push(`시간 ${formatSeconds(metrics.durationSeconds)}`);
+  if (metrics.durationSeconds !== null) parts.push(`시간 ${formatClockDuration(metrics.durationSeconds) || '-'}`);
   if (metrics.floors !== null) parts.push(`${metrics.floors}층`);
   if (metrics.steps !== null) parts.push(`${metrics.steps}스텝`);
   if (metrics.distanceKm !== null) parts.push(`${metrics.distanceKm} km`);
@@ -61,6 +52,62 @@ function buildMetricSummary(item: WorkoutSessionRecord): string[] {
   return parts;
 }
 
+/**
+ * 목록의 개별 운동 카드다. 동일한 기록과 콜백은 memo를 통해 렌더링을 재사용한다.
+ * Health Connect 전송 중에는 수정·삭제·재전송을 잠근다.
+ */
+const WorkoutSessionCard = memo(function WorkoutSessionCard({ item, disabled, isSyncing, onEdit, onDelete, onHealthExport }: {
+  item: WorkoutSessionRecord;
+  disabled: boolean;
+  isSyncing: boolean;
+  onEdit: WorkoutSessionListProps['onEdit'];
+  onDelete: WorkoutSessionListProps['onDelete'];
+  onHealthExport?: WorkoutSessionListProps['onHealthExport'];
+}) {
+  const summaryParts = buildMetricSummary(item);
+  return (
+    <View style={styles.sessionCard}>
+      <View style={styles.sessionTop}>
+        <Text style={styles.sessionEquipment}>
+          {equipmentLabels[item.equipmentType]}
+        </Text>
+        <View style={styles.sessionActions}>
+          <Pressable disabled={disabled} onPress={() => onEdit(item)} accessibilityRole="button">
+            <Text style={styles.editText}>수정</Text>
+          </Pressable>
+          <Pressable disabled={disabled} onPress={() => onDelete(item.id)} accessibilityRole="button">
+            <Text style={styles.deleteText}>삭제</Text>
+          </Pressable>
+        </View>
+      </View>
+      <Text style={styles.sessionDate}>
+        {new Date(item.exercisedAt).toLocaleString()}
+      </Text>
+      <Text style={styles.sessionMetrics}>
+        {summaryParts.length > 0 ? summaryParts.join(' · ') : '기록된 지표 없음'}
+      </Text>
+      {item.memo ? <Text style={styles.sessionMemo}>{item.memo}</Text> : null}
+      {onHealthExport ? (
+        <Pressable
+          style={styles.healthExportButton}
+          disabled={disabled}
+          accessibilityRole="button"
+          onPress={() => onHealthExport(item)}
+        >
+          <Text style={styles.editText}>
+            {isSyncing
+              ? '전송 중…'
+              : item.healthSyncedAt && item.healthSyncedAt >= item.updatedAt
+                ? 'Health Connect 전송 완료 · 다시 보내기'
+                : 'Health Connect로 보내기'}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+});
+
+/** FlatList의 가상화와 페이지 추가 조회, 빈 상태 및 오류 표시를 관리한다. */
 function WorkoutSessionListView({
   sessions,
   isLoading,
@@ -71,7 +118,14 @@ function WorkoutSessionListView({
   onLoadMore,
   onEdit,
   onDelete,
+  onHealthExport,
+  syncingSessionId,
 }: WorkoutSessionListProps) {
+  const renderItem = useCallback(({ item }: ListRenderItemInfo<WorkoutSessionRecord>) => (
+    <WorkoutSessionCard item={item} disabled={syncingSessionId != null} isSyncing={syncingSessionId === item.id}
+      onEdit={onEdit} onDelete={onDelete} onHealthExport={onHealthExport} />
+  ), [onEdit, onDelete, onHealthExport, syncingSessionId]);
+
   return (
     <>
       {errorMessage ? (
@@ -116,33 +170,7 @@ function WorkoutSessionListView({
               <ActivityIndicator style={styles.footerLoader} color="#0284C7" />
             ) : undefined
           }
-          renderItem={({ item }) => {
-            const summaryParts = buildMetricSummary(item);
-            return (
-              <View style={styles.sessionCard}>
-                <View style={styles.sessionTop}>
-                  <Text style={styles.sessionEquipment}>
-                    {EQUIPMENT_LABELS[item.equipmentType]}
-                  </Text>
-                  <View style={styles.sessionActions}>
-                    <Pressable onPress={() => onEdit(item)} accessibilityRole="button">
-                      <Text style={styles.editText}>수정</Text>
-                    </Pressable>
-                    <Pressable onPress={() => onDelete(item.id)} accessibilityRole="button">
-                      <Text style={styles.deleteText}>삭제</Text>
-                    </Pressable>
-                  </View>
-                </View>
-                <Text style={styles.sessionDate}>
-                  {new Date(item.exercisedAt).toLocaleString()}
-                </Text>
-                <Text style={styles.sessionMetrics}>
-                  {summaryParts.length > 0 ? summaryParts.join(' · ') : '기록된 지표 없음'}
-                </Text>
-                {item.memo ? <Text style={styles.sessionMemo}>{item.memo}</Text> : null}
-              </View>
-            );
-          }}
+          renderItem={renderItem}
         />
       )}
     </>
@@ -253,5 +281,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#475569',
     marginTop: 2,
+  },
+  healthExportButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 10,
   },
 });

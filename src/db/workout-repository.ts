@@ -1,11 +1,16 @@
-import type { WorkoutSessionInput, WorkoutSessionRecord } from '../types/workout';
+/**
+ * 웹에서 운동 기록을 브라우저 저장소에 보관하는 플랫폼별 구현이다.
+ * 네이티브 저장소와 같은 CRUD 및 통계 조회 API를 제공하고 브라우저 저장소가 없는 환경에서는 메모리를 사용한다.
+ */
+
+import type { WorkoutSessionInput, WorkoutSessionRecord, WorkoutStatsRecord } from '../types/workout';
 
 const STORAGE_KEY = 'gymscan.workout-sessions.v1';
 let memoryStore: WorkoutSessionRecord[] = [];
 let nextId = 1;
 let isStoreInitialized = false;
 
-/** 브라우저 저장소가 없는 렌더링 환경에서는 메모리 폴백을 사용합니다. */
+/** 브라우저 저장소가 없는 렌더링 환경에서는 메모리 폴백을 사용한다. */
 function getLocalStorage(): Storage | null {
   try {
     return typeof globalThis.localStorage === 'undefined'
@@ -16,6 +21,7 @@ function getLocalStorage(): Storage | null {
   }
 }
 
+/** 웹 저장소는 최초 사용 시 한 번만 역직렬화한다. 이후 신규 기록 ID를 기존 최대 ID 다음 값으로 설정한다. */
 function initializeStore(): void {
   if (isStoreInitialized) return;
   isStoreInitialized = true;
@@ -41,6 +47,7 @@ function initializeStore(): void {
   }
 }
 
+/** 변경된 메모리 기록을 브라우저 저장소에 기록하여 새로고침 후에도 복원할 수 있게 한다. */
 function persistStore(): void {
   const storage = getLocalStorage();
   if (!storage) return;
@@ -48,7 +55,7 @@ function persistStore(): void {
 }
 
 /**
- * 웹 저장소에 새 운동 기록을 추가합니다.
+ * 웹 저장소에 새 운동 기록을 추가한다.
  */
 export async function createWorkoutSession(
   input: WorkoutSessionInput
@@ -70,7 +77,7 @@ export async function createWorkoutSession(
 }
 
 /**
- * 저장소에서 운동 일시 내림차순으로 기록 목록을 조회합니다.
+ * 저장소에서 운동 일시 내림차순으로 기록 목록을 조회한다.
  */
 export async function listWorkoutSessions(
   limit = 100,
@@ -82,14 +89,33 @@ export async function listWorkoutSessions(
     .slice(offset, offset + limit);
 }
 
-/** 저장된 전체 운동 기록 개수를 반환합니다. */
+/** 저장된 전체 운동 기록 개수를 반환한다. */
 export async function countWorkoutSessions(): Promise<number> {
   initializeStore();
   return memoryStore.length;
 }
 
+/** 운동 일시가 지정된 구간에 속하는 기록을 조회한다. */
+export async function listWorkoutSessionsInRange(start: Date, end: Date): Promise<WorkoutSessionRecord[]> {
+  initializeStore();
+  const from = start.getTime();
+  const to = end.getTime();
+  return memoryStore.filter((record) => {
+    const time = Date.parse(record.exercisedAt);
+    return time >= from && time < to;
+  }).sort((a, b) => Date.parse(b.exercisedAt) - Date.parse(a.exercisedAt));
+}
+
+/** 웹 저장소에서도 네이티브 통계 조회와 동일한 최소 데이터 구조를 제공한다. */
+export async function listWorkoutStatsInRange(start: Date, end: Date): Promise<WorkoutStatsRecord[]> {
+  return (await listWorkoutSessionsInRange(start, end)).map(({ id, equipmentType, exercisedAt, metrics }) => ({
+    id, equipmentType, exercisedAt,
+    metrics: { durationSeconds: metrics.durationSeconds, distanceKm: metrics.distanceKm, caloriesKcal: metrics.caloriesKcal, floors: metrics.floors, steps: metrics.steps },
+  }));
+}
+
 /**
- * 저장소에서 ID로 단건 운동 기록을 조회합니다.
+ * 저장소에서 ID로 단건 운동 기록을 조회한다.
  */
 export async function getWorkoutSessionById(
   id: number
@@ -99,7 +125,7 @@ export async function getWorkoutSessionById(
 }
 
 /**
- * 저장소에 보관된 기존 운동 기록을 수정합니다.
+ * 저장소에 보관된 기존 운동 기록을 수정한다.
  */
 export async function updateWorkoutSession(
   id: number,
@@ -121,7 +147,7 @@ export async function updateWorkoutSession(
 }
 
 /**
- * 저장소에서 ID에 해당하는 운동 기록을 삭제합니다.
+ * 저장소에서 ID에 해당하는 운동 기록을 삭제한다.
  */
 export async function deleteWorkoutSession(id: number): Promise<void> {
   initializeStore();
@@ -133,21 +159,21 @@ export async function deleteWorkoutSession(id: number): Promise<void> {
 }
 
 /**
- * 저장소에서 Health Connect 동기화 상태를 갱신합니다.
+ * 저장소에서 Health Connect 동기화 상태를 갱신한다.
  */
 export async function markWorkoutSessionHealthSynced(
   id: number,
   healthConnectRecordId: string,
-  syncedAt = new Date().toISOString()
+  syncedAt = new Date().toISOString(),
+  expectedUpdatedAt?: string
 ): Promise<WorkoutSessionRecord | null> {
   initializeStore();
   const record = memoryStore.find((item) => item.id === id);
-  if (!record) {
+  if (!record || (expectedUpdatedAt !== undefined && record.updatedAt !== expectedUpdatedAt)) {
     return null;
   }
   record.healthConnectRecordId = healthConnectRecordId;
   record.healthSyncedAt = syncedAt;
-  record.updatedAt = syncedAt;
   persistStore();
   return record;
 }

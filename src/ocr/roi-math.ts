@@ -1,5 +1,10 @@
 /**
- * 카메라 프리뷰 컨테이너 기준 정규화([0, 1])된 관심 영역(ROI) 좌표입니다.
+ * 카메라 프리뷰의 정규화 ROI를 실제 사진의 픽셀 좌표로 변환하는 순수 기하 계산 모듈이다.
+ * cover 스케일링과 이미지 경계를 반영하여 유효한 크롭 사각형만 반환한다.
+ */
+
+/**
+ * 카메라 프리뷰 컨테이너 기준 정규화([0, 1])된 관심 영역(ROI) 좌표이다.
  */
 export interface NormalizedRoi {
   /** 프리뷰 너비 기준 왼쪽 시작 비율([0, 1]). */
@@ -13,7 +18,7 @@ export interface NormalizedRoi {
 }
 
 /**
- * 이미지 크롭에 사용하는 픽셀 단위 사각형 영역입니다.
+ * 이미지 크롭에 사용하는 픽셀 단위 사각형 영역이다.
  */
 export interface PixelCropRect {
   originX: number;
@@ -23,7 +28,7 @@ export interface PixelCropRect {
 }
 
 /**
- * 런닝머신·천국의 계단·사이클 LED 계기판 비율에 맞춘 기본 가이드 영역입니다.
+ * 런닝머신·천국의 계단·사이클 LED 계기판 비율에 맞춘 기본 가이드 영역이다.
  */
 export const DEFAULT_DASHBOARD_ROI: NormalizedRoi = {
   x: 0.06,
@@ -34,7 +39,7 @@ export const DEFAULT_DASHBOARD_ROI: NormalizedRoi = {
 
 /**
  * 카메라 프리뷰의 `cover` 비율 맞춤 스케일링을 반영해,
- * 정규화된 프리뷰 ROI를 실제 촬영 이미지의 픽셀 크롭 영역으로 변환합니다.
+ * 정규화된 프리뷰 ROI를 실제 촬영 이미지의 픽셀 크롭 영역으로 변환한다.
  */
 export function computeImageCropRect(params: {
   imageWidth: number;

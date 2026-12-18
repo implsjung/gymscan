@@ -1,4 +1,9 @@
-import React, { useCallback, useState } from 'react';
+/**
+ * 운동 요약 탭의 조회 및 표시를 담당한다.
+ * 최소 통계 스냅샷을 공통으로 사용하여 최근 7일, 주간 목표, 월별 달력 및 기구별 기록의 기준을 일치시킨다.
+ */
+
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
@@ -10,113 +15,77 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MaxContentWidth } from '@/constants/theme';
-import { listWorkoutSessions } from '@/db/workout-repository';
-import type { EquipmentType, WorkoutSessionRecord } from '@/types/workout';
+import { WeeklyActivityChart, WorkoutCalendar } from '@/components/WorkoutSummaryVisuals';
+import { ProgressDashboard } from '@/components/ProgressDashboard';
+import { BottomTabInset, MaxContentWidth } from '@/constants/theme';
+import { listWorkoutStatsInRange } from '@/db/workout-repository';
+import { getPreferences, type WorkoutPreferences } from '@/db/preferences';
+import { recentWeekStart, summarizeWorkouts } from '@/analytics/workout-stats';
+import { equipmentLabels } from '@/constants/workout';
+import type { EquipmentType, WorkoutStatsRecord } from '@/types/workout';
 
-const PAGE_SIZE = 100;
-const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
-  treadmill: '런닝머신',
-  stair_climber: '천국의 계단',
-  cycle: '실내 사이클',
-  elliptical: '일립티컬',
-  rower: '로잉머신',
-  other: '기타',
-};
-
-interface WeeklySummary {
-  workoutCount: number;
-  durationSeconds: number;
-  caloriesKcal: number;
-  distanceKm: number;
-  equipmentCounts: Partial<Record<EquipmentType, number>>;
-}
-
-function summarizeRecentWeek(sessions: WorkoutSessionRecord[]): WeeklySummary {
-  const now = Date.now();
-  const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
-  const recent = sessions.filter((session) => {
-    const exercisedAt = Date.parse(session.exercisedAt);
-    return Number.isFinite(exercisedAt) && exercisedAt >= weekAgo && exercisedAt <= now;
-  });
-
-  return recent.reduce<WeeklySummary>(
-    (summary, session) => {
-      summary.workoutCount += 1;
-      summary.durationSeconds += session.metrics.durationSeconds ?? 0;
-      summary.caloriesKcal += session.metrics.caloriesKcal ?? 0;
-      summary.distanceKm += session.metrics.distanceKm ?? 0;
-      summary.equipmentCounts[session.equipmentType] =
-        (summary.equipmentCounts[session.equipmentType] ?? 0) + 1;
-      return summary;
-    },
-    {
-      workoutCount: 0,
-      durationSeconds: 0,
-      caloriesKcal: 0,
-      distanceKm: 0,
-      equipmentCounts: {},
-    }
-  );
-}
-
+/** 요약 카드에서 초 단위 운동 시간을 읽기 쉬운 한국어 시간·분 형식으로 표시한다. */
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   return hours > 0 ? `${hours}시간 ${minutes}분` : `${minutes}분`;
 }
 
+/**
+ * 운동 요약 화면의 데이터 조회를 담당한다.
+ * 기록 전체의 최소 통계 데이터와 설정을 한 번 조회한 뒤 그래프, 목표, 개인 기록, 달력에 공유한다.
+ * 화면을 벗어났거나 더 최신 요청이 시작됐다면 이전 조회 결과는 버린다.
+ */
 export default function ExploreScreen() {
-  const [summary, setSummary] = useState<WeeklySummary | null>(null);
+  const [snapshot, setSnapshot] = useState<{ records: WorkoutStatsRecord[]; now: Date; preferences: WorkoutPreferences } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const requestVersion = useRef(0);
 
   const loadSummary = useCallback(async () => {
+    const version = ++requestVersion.current;
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const records: WorkoutSessionRecord[] = [];
-      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      for (let offset = 0; ; offset += PAGE_SIZE) {
-        const page = await listWorkoutSessions(PAGE_SIZE, offset);
-        records.push(...page);
-        if (
-          page.length < PAGE_SIZE ||
-          (page.length > 0 && Date.parse(page[page.length - 1].exercisedAt) < cutoff)
-        ) {
-          break;
-        }
-      }
-      setSummary(summarizeRecentWeek(records));
+      const now = new Date();
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const [records, preferences] = await Promise.all([listWorkoutStatsInRange(new Date('0001-01-01T00:00:00Z'), nextMonth), getPreferences()]);
+      if (version === requestVersion.current) setSnapshot({ records, now, preferences });
     } catch (error) {
+      if (version !== requestVersion.current) return;
       setErrorMessage(
         error instanceof Error
           ? error.message
           : '운동 요약을 불러오지 못했습니다.'
       );
     } finally {
-      setIsLoading(false);
+      if (version === requestVersion.current) setIsLoading(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       void loadSummary();
+      return () => { requestVersion.current++; };
     }, [loadSummary])
   );
 
-  const equipmentEntries = Object.entries(summary?.equipmentCounts ?? {}) as [
-    EquipmentType,
-    number,
-  ][];
+  const derived = useMemo(() => {
+    if (!snapshot) return null;
+    const start = recentWeekStart(snapshot.now);
+    const records = snapshot.records.filter((record) => Date.parse(record.exercisedAt) <= snapshot.now.getTime());
+    const recent = records.filter((record) => Date.parse(record.exercisedAt) >= start.getTime());
+    const summary = summarizeWorkouts(recent);
+    const equipmentEntries = (Object.entries(summary.equipmentCounts) as [EquipmentType, number][]).sort((a, b) => b[1] - a[1]);
+    return { start, records, recent, summary, equipmentEntries };
+  }, [snapshot]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.page}>
-          <Text style={styles.eyebrow}>GYMSCAN</Text>
-          <Text style={styles.title}>최근 7일 운동 요약</Text>
-          <Text style={styles.subtitle}>저장한 기록을 바탕으로 집계합니다.</Text>
+          <Text style={styles.title}>운동 요약</Text>
+          <Text style={styles.subtitle}>오늘을 포함한 최근 7일</Text>
 
           {isLoading ? (
             <ActivityIndicator style={styles.loader} color="#0284C7" />
@@ -127,24 +96,31 @@ export default function ExploreScreen() {
                 <Text style={styles.retryText}>다시 불러오기</Text>
               </Pressable>
             </View>
-          ) : summary ? (
+          ) : derived && snapshot ? (
             <>
               <View style={styles.cardGrid}>
-                <SummaryCard label="운동 횟수" value={`${summary.workoutCount}회`} />
-                <SummaryCard label="운동 시간" value={formatDuration(summary.durationSeconds)} />
-                <SummaryCard label="소모 칼로리" value={`${Math.round(summary.caloriesKcal)} kcal`} />
-                <SummaryCard label="총 거리" value={`${summary.distanceKm.toFixed(2)} km`} />
+                <SummaryCard label="운동 횟수" value={`${derived.summary.count}회`} />
+                <SummaryCard label="운동 시간" value={formatDuration(derived.summary.durationSeconds)} />
+                <SummaryCard label="소모 칼로리" value={`${Math.round(derived.summary.calories)} kcal`} />
+                <SummaryCard label="총 거리" value={`${derived.summary.distanceKm.toFixed(2)} km`} />
               </View>
+
+              <WeeklyActivityChart records={derived.recent} start={derived.start} />
+              <ProgressDashboard records={derived.records} preferences={snapshot.preferences} now={snapshot.now} />
+              <WorkoutCalendar records={snapshot.records} today={snapshot.now} />
 
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>기구별 횟수</Text>
-                {equipmentEntries.length > 0 ? (
-                  equipmentEntries.map(([equipment, count]) => (
-                    <View style={styles.equipmentRow} key={equipment}>
-                      <Text style={styles.equipmentLabel}>
-                        {EQUIPMENT_LABELS[equipment]}
-                      </Text>
-                      <Text style={styles.equipmentCount}>{count}회</Text>
+                {derived.equipmentEntries.length > 0 ? (
+                  derived.equipmentEntries.map(([equipment, count]) => (
+                    <View style={styles.equipmentItem} key={equipment}>
+                      <View style={styles.equipmentRow}>
+                        <Text style={styles.equipmentLabel}>{equipmentLabels[equipment]}</Text>
+                        <Text style={styles.equipmentCount}>{count}회</Text>
+                      </View>
+                      <View style={styles.equipmentTrack}>
+                        <View style={[styles.equipmentBar, { width: `${100 * count / derived.summary.count}%` }]} />
+                      </View>
                     </View>
                   ))
                 ) : (
@@ -159,6 +135,7 @@ export default function ExploreScreen() {
   );
 }
 
+/** 단일 지표의 제목과 집계값을 표시하는 요약 카드다. */
 function SummaryCard({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.summaryCard}>
@@ -177,17 +154,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     alignItems: 'center',
     padding: 16,
+    paddingBottom: BottomTabInset + 24,
   },
   page: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    gap: 8,
-  },
-  eyebrow: {
-    color: '#0284C7',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
+    gap: 14,
   },
   title: {
     color: '#0F172A',
@@ -197,7 +169,7 @@ const styles = StyleSheet.create({
   subtitle: {
     color: '#64748B',
     fontSize: 14,
-    marginBottom: 12,
+    marginBottom: 0,
   },
   loader: {
     marginTop: 48,
@@ -208,7 +180,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   summaryCard: {
-    width: '47%',
+    flexGrow: 1,
+    flexBasis: '46%',
     minHeight: 94,
     padding: 14,
     borderRadius: 14,
@@ -228,7 +201,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   section: {
-    marginTop: 14,
     padding: 16,
     borderRadius: 14,
     backgroundColor: '#FFFFFF',
@@ -245,6 +217,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
+  equipmentItem: { gap: 6 },
+  equipmentTrack: { height: 8, borderRadius: 4, backgroundColor: '#E2E8F0', overflow: 'hidden' },
+  equipmentBar: { height: 8, borderRadius: 4, backgroundColor: '#0284C7' },
   equipmentLabel: {
     color: '#334155',
     fontSize: 14,

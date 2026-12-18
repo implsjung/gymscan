@@ -1,6 +1,11 @@
+/**
+ * 계기판 촬영 및 앨범 선택 화면이다.
+ * 카메라 접근 권한과 프리뷰 ROI를 관리하고 선택된 이미지에서 OCR 초안을 생성하여 검토 화면에 전달한다.
+ */
+
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   type LayoutChangeEvent,
@@ -13,10 +18,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { preprocessDashboardImage } from '@/ocr/image-preprocessor';
-import { adaptMlKitResultToOcrBlocks } from '@/ocr/mlkit-adapter';
 import { recognizeImage } from '@/ocr/recognize-image';
 import { DEFAULT_DASHBOARD_ROI } from '@/ocr/roi-math';
 import { parseWorkoutOcrBlocks } from '@/ocr/workout-parser';
+import { applyOcrCorrections } from '@/ocr/correction-learning';
 import type { ParsedWorkoutDraft } from '@/types/workout';
 
 interface WorkoutCameraProps {
@@ -36,7 +41,7 @@ const ZOOM_PRESETS = [
 ] as const;
 
 /**
- * 촬영 또는 OCR 실패 시 사용자에게 표시할 안내 메시지를 생성합니다.
+ * 촬영 또는 OCR 실패 시 사용자에게 표시할 안내 메시지를 생성한다.
  */
 function getErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -49,7 +54,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 /**
- * 운동기구 LED/LCD 계기판 촬영, ROI 크롭, 앨범 이미지 선택 및 온디바이스 OCR을 수행하는 카메라 화면입니다.
+ * 운동기구 LED/LCD 계기판 촬영, ROI 크롭, 앨범 이미지 선택 및 온디바이스 OCR을 수행하는 카메라 화면이다.
  */
 export function WorkoutCamera({
   onCancel,
@@ -57,6 +62,8 @@ export function WorkoutCamera({
   onRecognized,
 }: WorkoutCameraProps) {
   const cameraRef = useRef<CameraView | null>(null);
+  // 상태 갱신이 화면에 반영되기 전에도 촬영과 앨범 선택이 동시에 실행되지 않도록 잠근다.
+  const processingRef = useRef(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [isCameraReady, setIsCameraReady] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -65,13 +72,13 @@ export function WorkoutCamera({
   const [previewSize, setPreviewSize] = useState({ width: 0, height: 0 });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  /** 카메라 프리뷰 영역의 실제 레이아웃 크기를 기록합니다. */
+  /** 카메라 프리뷰 영역의 실제 레이아웃 크기를 기록한다. */
   const handlePreviewLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
-    setPreviewSize({ width, height });
+    setPreviewSize((current) => current.width === width && current.height === height ? current : { width, height });
   };
 
-  /** 이미지를 ROI 기준으로 전처리한 뒤 ML Kit OCR과 운동 파서를 실행합니다. */
+  /** 이미지를 ROI 기준으로 전처리한 뒤 ML Kit OCR과 운동 파서를 실행한다. */
   const runOcrPipeline = async (
     uri: string,
     imageWidth: number,
@@ -86,26 +93,45 @@ export function WorkoutCamera({
       previewWidth: useRoiCrop ? previewSize.width : undefined,
       previewHeight: useRoiCrop ? previewSize.height : undefined,
       roi: useRoiCrop ? DEFAULT_DASHBOARD_ROI : undefined,
-    });
+    }).catch(() => uri);
 
-    const ocrResult = await recognizeImage(processedUri);
-    const blocks = adaptMlKitResultToOcrBlocks(ocrResult);
-    if (blocks.length === 0) {
+    const read = async (imageUri: string) => parseWorkoutOcrBlocks(await recognizeImage(imageUri));
+    const score = (draft: ParsedWorkoutDraft) => Object.values(draft.metrics).filter((value) => value !== null).length * 2 - draft.lowConfidenceFields.length;
+    let recognizedUri = processedUri;
+    let draft: ParsedWorkoutDraft;
+    try {
+      draft = await read(processedUri);
+    } catch (error) {
+      if (processedUri === uri) throw error;
+      draft = await read(uri);
+      recognizedUri = uri;
+    }
+    if (recognizedUri !== uri && draft.lowConfidenceFields.length > 0) {
+      try {
+        const original = await read(uri);
+        if (score(original) > score(draft)) {
+          draft = original;
+          recognizedUri = uri;
+        }
+      } catch { /* 원본 재인식이 실패해도 최초 인식 결과를 유지한다. */ }
+    }
+    if (!draft.rawOcrText) {
       throw new Error('계기판의 텍스트를 찾지 못했습니다.');
     }
 
-    onRecognized(parseWorkoutOcrBlocks(blocks), processedUri, capturedAt);
+    onRecognized(await applyOcrCorrections(draft).catch(() => draft), recognizedUri, capturedAt);
   };
 
-  /** 현재 카메라 화면을 고화질로 촬영해 계기판 OCR 파이프라인을 실행합니다. */
+  /** 현재 카메라 화면을 고화질로 촬영해 계기판 OCR 파이프라인을 실행한다. */
   const handleCapture = async () => {
-    if (!cameraRef.current || !isCameraReady || isProcessing) return;
+    if (!cameraRef.current || !isCameraReady || processingRef.current) return;
+    processingRef.current = true;
 
     setErrorMessage(null);
     setIsProcessing(true);
     try {
       const picture = await cameraRef.current.takePictureAsync({
-        quality: 0.92,
+        quality: 1,
       });
       if (!picture?.uri) {
         throw new Error('촬영 이미지 URI를 받지 못했습니다.');
@@ -120,14 +146,17 @@ export function WorkoutCamera({
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
+      processingRef.current = false;
       setIsProcessing(false);
     }
   };
 
-  /** 기기 앨범에서 계기판 사진을 선택해 OCR 파이프라인을 실행합니다. */
+  /** 기기 앨범에서 계기판 사진을 선택해 OCR 파이프라인을 실행한다. */
   const handlePickFromGallery = async () => {
-    if (isProcessing) return;
+    if (processingRef.current) return;
+    processingRef.current = true;
     setErrorMessage(null);
+    setIsProcessing(true);
 
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -140,16 +169,16 @@ export function WorkoutCamera({
       }
 
       const asset = result.assets[0];
-      setIsProcessing(true);
       await runOcrPipeline(asset.uri, asset.width, asset.height, false);
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
+      processingRef.current = false;
       setIsProcessing(false);
     }
   };
 
-  /** 사용자에게 카메라 접근 권한을 요청합니다. */
+  /** 사용자에게 카메라 접근 권한을 요청한다. */
   const handlePermissionRequest = async () => {
     try {
       await requestPermission();

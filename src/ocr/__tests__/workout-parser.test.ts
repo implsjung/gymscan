@@ -1,3 +1,8 @@
+/**
+ * OCR 원시 구조 정규화, LED 숫자 보정, 기구별 지표 파싱과 ROI 계산을 검증한다.
+ * 낮은 신뢰도 값과 분리된 문자 등 실제 계기판 오류 상황을 테스트한다.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -80,6 +85,14 @@ describe('mlkit-adapter', () => {
     assert.equal(merged.length, 2);
     assert.equal(merged[0].text, '시간');
     assert.equal(merged[1].text, '35:20');
+  });
+
+  it('assigns unique IDs to non-overlapping results from separate recognition models', () => {
+    const latin = adaptMlKitResultToOcrBlocks([{ text: '30:00', frame: { left: 0, top: 0, width: 60, height: 20 } }]);
+    const korean = adaptMlKitResultToOcrBlocks([{ text: '거리', frame: { left: 100, top: 0, width: 80, height: 20 } }]);
+    const merged = mergeOcrScriptBlocks(latin, korean);
+    assert.equal(merged.length, 2);
+    assert.equal(new Set(merged.map((block) => block.id)).size, 2);
   });
 });
 

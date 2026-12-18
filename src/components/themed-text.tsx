@@ -1,57 +1,21 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+/**
+ * 웹 내비게이션용 공통 텍스트 컴포넌트다.
+ * 사용자의 시스템 테마와 선택 상태에 따른 색상 및 글꼴 굵기를 하나의 텍스트 스타일로 합성한다.
+ */
 
-import { Fonts, ThemeColor } from '@/constants/theme';
+import { StyleSheet, Text, type TextProps } from 'react-native';
+import type { ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export type ThemedTextProps = TextProps & {
-  type?: 'default' | 'title' | 'small' | 'smallBold' | 'subtitle' | 'link' | 'linkPrimary' | 'code';
-  themeColor?: ThemeColor;
-};
+type ThemedTextProps = TextProps & { type?: 'small' | 'smallBold'; themeColor?: ThemeColor };
 
-export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
+/** 웹 탭의 텍스트에 현재 테마의 전경색과 일반·강조 글꼴 스타일을 적용한다. */
+export function ThemedText({ style, type = 'small', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
-
   return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
 }
 
 const styles = StyleSheet.create({
-  small: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 500,
-  },
-  smallBold: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 700,
-  },
-  default: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: 500,
-  },
-  title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
-  },
-  subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
-  },
-  link: {
-    lineHeight: 30,
-    fontSize: 14,
-  },
-  linkPrimary: {
-    lineHeight: 30,
-    fontSize: 14,
-    color: '#3c87f7',
-  },
-  code: {
-    fontFamily: Fonts.mono,
-    fontWeight: Platform.select({ android: 700 }) ?? 500,
-    fontSize: 12,
-  },
+  small: { fontSize: 14, lineHeight: 20, fontWeight: 500 },
+  smallBold: { fontSize: 14, lineHeight: 20, fontWeight: 700 },
 });

@@ -1,6 +1,11 @@
-import React, { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+/**
+ * GymScan 홈 화면은 촬영·직접 입력·검토·저장 기록 목록의 화면 상태를 연결한다.
+ * 저장 후 선택적 외부 연동과 위젯 갱신을 실행하고, 화면 포커스 및 앱 활성화 시 최신 상태를 조회한다.
+ */
+
+import { useCallback, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Alert, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { WorkoutCamera } from '@/components/WorkoutCamera';
@@ -12,6 +17,12 @@ import {
   deleteWorkoutSession,
   updateWorkoutSession,
 } from '@/db/workout-repository';
+import { openHealthSettings } from '@/health/health-sync';
+import { getPreferences } from '@/db/preferences';
+import { queueHealthExport, retryPendingHealth } from '@/health/sync-queue';
+import { learnOcrCorrections } from '@/ocr/correction-learning';
+import { notifyGoalAchievement } from '@/notifications/reminders';
+import { refreshWorkoutWidget } from '@/widgets/refresh-widget';
 import { useWorkoutSessions } from '@/hooks/use-workout-sessions';
 import { parseWorkoutOcrBlocks } from '@/ocr/workout-parser';
 import {
@@ -24,7 +35,7 @@ import type {
   WorkoutSessionRecord,
 } from '@/types/workout';
 
-/** 촬영 진입, 검토 초안, 저장 기록 목록을 연결하는 홈 화면입니다. */
+/** 촬영 진입, 검토 초안, 저장 기록 목록을 연결하는 홈 화면이다. */
 export default function HomeScreen() {
   const {
     sessions,
@@ -39,9 +50,26 @@ export default function HomeScreen() {
     reportError,
   } = useWorkoutSessions();
 
+  const [autoSync, setAutoSync] = useState(true);
   useFocusEffect(
     useCallback(() => {
-      void reload();
+      let active = true;
+      const refresh = () => {
+        void reload();
+        void getPreferences().then(async (preferences) => {
+          if (!active) return;
+          setAutoSync(preferences.autoSync);
+          if (Platform.OS === 'android' && preferences.autoSync) {
+            if (await retryPendingHealth() && active) await reload();
+          }
+        }).catch(() => {});
+        void refreshWorkoutWidget().catch(() => {});
+      };
+      refresh();
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') refresh();
+      });
+      return () => { active = false; subscription.remove(); };
     }, [reload])
   );
 
@@ -54,38 +82,82 @@ export default function HomeScreen() {
   const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [syncingSessionId, setSyncingSessionId] = useState<number | null>(null);
+  const savingRef = useRef(false);
+  const syncInProgress = useRef(false);
+  const { scan } = useLocalSearchParams<{ scan?: string }>();
+  const closeCamera = () => {
+    setIsCameraOpen(false);
+    if (scan === '1') router.setParams({ scan: '' });
+  };
 
+  /** 수동·자동 전송의 공통 진입점이다. 중복 요청을 차단하고 완료 후 기록 목록의 전송 상태를 갱신한다. */
+  const handleHealthExport = useCallback(async (session: WorkoutSessionRecord) => {
+    if (Platform.OS !== 'android' || syncInProgress.current) return;
+    syncInProgress.current = true;
+    setSyncingSessionId(session.id);
+    try {
+      const result = await queueHealthExport(session);
+      if (!result.ok) {
+        Alert.alert('Health Connect 전송 실패', result.message, [
+          { text: '확인', style: 'cancel' },
+          { text: 'Health Connect 설정', onPress: openHealthSettings },
+        ]);
+        return;
+      }
+      Alert.alert('Health Connect 전송 완료', '삼성 헬스에서 Health Connect 읽기 권한을 허용하면 운동 기록을 확인할 수 있습니다.');
+    } catch (error) {
+      Alert.alert('Health Connect 오류', error instanceof Error ? error.message : '다시 전송해 주세요.');
+    } finally {
+      await reload();
+      syncInProgress.current = false;
+      setSyncingSessionId(null);
+    }
+  }, [reload]);
+
+  /**
+   * 로컬 저장을 먼저 성공시킨 뒤 OCR 학습, 위젯 갱신, 목표 알림, Health Connect 전송을 실행한다.
+   * ref는 상태가 화면에 반영되기 전에 연속 탭으로 같은 운동이 두 번 저장되는 것을 방지한다.
+   */
   const handleSaveDraft = async (input: WorkoutSessionInput) => {
+    if (savingRef.current || syncInProgress.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     clearError();
     try {
-      if (editingSessionId !== null) {
-        await updateWorkoutSession(editingSessionId, input);
-      } else {
-        await createWorkoutSession(input);
-      }
+      const saved = editingSessionId !== null
+        ? await updateWorkoutSession(editingSessionId, input)
+        : await createWorkoutSession(input);
+      if (!saved) throw new Error('저장된 운동 기록을 찾을 수 없습니다.');
+      if (activeDraft && activeImageUri && editingSessionId === null) await learnOcrCorrections(activeDraft, input).catch(() => {});
+      await Promise.allSettled([refreshWorkoutWidget(), notifyGoalAchievement()]);
+      if (Platform.OS === 'android' && autoSync) await handleHealthExport(saved);
+      else await reload();
       setActiveDraft(null);
       setActiveImageUri(null);
       setActiveMemo(null);
       setEditingSessionId(null);
-      await reload();
     } catch (error) {
       reportError(error);
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
+  /** 로컬 기록과 관련 이미지 삭제 후 위젯과 목록을 갱신한다. */
   const handleDelete = useCallback(async (id: number) => {
     clearError();
     try {
       await deleteWorkoutSession(id);
+      await refreshWorkoutWidget().catch(() => {});
       await reload();
     } catch (error) {
       reportError(error);
     }
   }, [clearError, reload, reportError]);
 
+  /** 직접 입력 및 샘플 기록을 신규 운동 검토 화면으로 전환한다. */
   const handleOpenDraft = (draft: ParsedWorkoutDraft) => {
     clearError();
     setEditingSessionId(null);
@@ -95,6 +167,7 @@ export default function HomeScreen() {
     setActiveDraft(draft);
   };
 
+  /** 기존 로컬 기록을 동일한 ID로 수정할 수 있도록 검토 화면의 초기값을 구성한다. */
   const handleEditSession = useCallback((session: WorkoutSessionRecord) => {
     clearError();
     setEditingSessionId(session.id);
@@ -117,6 +190,7 @@ export default function HomeScreen() {
     void loadMore();
   }, [loadMore]);
 
+  /** OCR이 완료된 사진, 파싱 결과, 촬영 일시를 검토 화면에 전달한다. */
   const handleRecognized = (
     draft: ParsedWorkoutDraft,
     imageUri: string,
@@ -128,7 +202,7 @@ export default function HomeScreen() {
     setActiveMemo(null);
     setActiveExercisedAt(capturedAt);
     setActiveDraft(draft);
-    setIsCameraOpen(false);
+    closeCamera();
   };
 
   const handleCancelDraft = () => {
@@ -139,12 +213,12 @@ export default function HomeScreen() {
     clearError();
   };
 
-  if (isCameraOpen) {
+  if (isCameraOpen || scan === '1') {
     return (
       <WorkoutCamera
-        onCancel={() => setIsCameraOpen(false)}
+        onCancel={closeCamera}
         onManualEntry={() => {
-          setIsCameraOpen(false);
+          closeCamera();
           handleOpenDraft(parseWorkoutOcrBlocks([]));
         }}
         onRecognized={handleRecognized}
@@ -161,7 +235,7 @@ export default function HomeScreen() {
             croppedImageUri={activeImageUri}
             defaultExercisedAt={activeExercisedAt}
             defaultMemo={activeMemo}
-            submitLabel={editingSessionId !== null ? '수정 저장' : '기록 저장'}
+            submitLabel={Platform.OS === 'android' && autoSync ? '저장 및 Health Connect 전송' : editingSessionId !== null ? '수정 저장' : '기록 저장'}
             isSaving={isSaving}
             saveError={errorMessage}
             onClearSaveError={clearError}
@@ -229,6 +303,8 @@ export default function HomeScreen() {
           onLoadMore={handleLoadMore}
           onEdit={handleEditSession}
           onDelete={handleDelete}
+          onHealthExport={Platform.OS === 'android' ? handleHealthExport : undefined}
+          syncingSessionId={syncingSessionId}
         />
       </View>
     </SafeAreaView>

@@ -1,4 +1,9 @@
-import React, { useMemo, useState } from 'react';
+/**
+ * OCR 초안과 기존 운동 데이터를 사용자가 수정하는 입력 폼이다.
+ * 기구별 필드 순서와 단위를 관리하며 숫자·운동 일시 검증 이후 상위 저장 콜백을 호출한다.
+ */
+
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,6 +16,7 @@ import {
 } from 'react-native';
 
 import { parseDurationToSeconds } from '@/ocr/workout-parser';
+import { equipmentOptions, formatClockDuration } from '@/constants/workout';
 import type {
   EquipmentType,
   MetricFieldKey,
@@ -31,15 +37,6 @@ interface WorkoutReviewFormProps {
   onSave: (input: WorkoutSessionInput) => Promise<void> | void;
   onCancel: () => void;
 }
-
-const EQUIPMENT_OPTIONS: { value: EquipmentType; label: string }[] = [
-  { value: 'treadmill', label: '런닝머신' },
-  { value: 'stair_climber', label: '천국의 계단' },
-  { value: 'cycle', label: '실내 사이클' },
-  { value: 'elliptical', label: '일립티컬' },
-  { value: 'rower', label: '로잉머신' },
-  { value: 'other', label: '기타' },
-];
 
 interface FieldMeta {
   key: MetricFieldKey;
@@ -202,21 +199,7 @@ const EQUIPMENT_FIELD_ORDER: Record<EquipmentType, MetricFieldKey[]> = {
 };
 
 /**
- * 초 단위 운동 시간을 `MM:SS` 또는 `HH:MM:SS` 문자열로 포맷합니다.
- */
-function formatDuration(seconds: number | null): string {
-  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return '';
-  const total = Math.round(seconds);
-  const hrs = Math.floor(total / 3600);
-  const mins = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  const mm = String(mins).padStart(2, '0');
-  const ss = String(secs).padStart(2, '0');
-  return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
-/**
- * 폼 초기화 시 각 운동 지표의 문자열 값을 생성합니다.
+ * 폼 초기화 시 각 운동 지표의 문자열 값을 생성한다.
  */
 function formatMetricInitial(
   key: MetricFieldKey,
@@ -224,12 +207,12 @@ function formatMetricInitial(
 ): string {
   const value = metrics[key];
   if (value === null) return '';
-  if (key === 'durationSeconds') return formatDuration(value);
+  if (key === 'durationSeconds') return formatClockDuration(value);
   return String(value);
 }
 
 /**
- * 사용자가 수정한 문자열 입력을 해당 지표의 숫자 값으로 파싱합니다.
+ * 사용자가 수정한 문자열 입력을 해당 지표의 숫자 값으로 파싱한다.
  */
 function parseFieldInput(key: MetricFieldKey, raw: string): number | null {
   const trimmed = raw.trim();
@@ -263,7 +246,7 @@ function parseFieldInput(key: MetricFieldKey, raw: string): number | null {
 }
 
 /**
- * OCR로 추출된 운동 기구와 지표 초안을 사용자가 확인·수정하고 SQLite에 저장하는 폼 컴포넌트입니다.
+ * OCR로 추출된 운동 기구와 지표 초안을 사용자가 확인·수정하고 SQLite에 저장하는 폼 컴포넌트이다.
  */
 export function WorkoutReviewForm({
   draft,
@@ -328,7 +311,7 @@ export function WorkoutReviewForm({
     return orderedKeys.map((k) => METRIC_FIELDS_BY_KEY[k]);
   }, [equipmentType, fieldTexts, lowConfidenceSet, showAllFields]);
 
-  /** 특정 지표 입력값 변경 시 검증 오류를 초기화하고 확인 완료 상태로 전환합니다. */
+  /** 특정 지표 입력값 변경 시 검증 오류를 초기화하고 확인 완료 상태로 전환한다. */
   const handleFieldChange = (key: MetricFieldKey, value: string) => {
     setValidationError(null);
     onClearSaveError?.();
@@ -341,7 +324,7 @@ export function WorkoutReviewForm({
     });
   };
 
-  /** 입력값을 검증·변환한 뒤 상위 저장 콜백(`onSave`)을 호출합니다. */
+  /** 입력값을 검증·변환한 뒤 상위 저장 콜백(`onSave`)을 호출한다. */
   const handleSave = async () => {
     const metrics: WorkoutMetrics = {
       durationSeconds: parseFieldInput(
@@ -365,15 +348,26 @@ export function WorkoutReviewForm({
     };
 
     const hasAnyMetric = Object.values(metrics).some((val) => val !== null);
+    const invalidField = (Object.keys(fieldTexts) as MetricFieldKey[]).find((key) => fieldTexts[key].trim() && metrics[key] === null);
+    if (invalidField) {
+      setValidationError(`${METRIC_FIELDS_BY_KEY[invalidField].label} 값을 확인해 주세요.`);
+      return;
+    }
     if (!hasAnyMetric) {
       setValidationError('최소 하나 이상의 운동 지표를 입력해 주세요.');
+      return;
+    }
+
+    const date = new Date(exercisedAt.trim() || new Date().toISOString());
+    if (!Number.isFinite(date.getTime())) {
+      setValidationError('운동 일시를 올바른 날짜 형식으로 입력해 주세요.');
       return;
     }
 
     await onSave({
       equipmentType,
       metrics,
-      exercisedAt: exercisedAt.trim() || new Date().toISOString(),
+      exercisedAt: date.toISOString(),
       croppedImageUri,
       rawOcrText: draft.rawOcrText,
       lowConfidenceFields: Array.from(lowConfidenceSet),
@@ -405,7 +399,7 @@ export function WorkoutReviewForm({
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>운동 기구</Text>
         <View style={styles.chipRow}>
-          {EQUIPMENT_OPTIONS.map((option) => {
+          {equipmentOptions.map((option) => {
             const active = equipmentType === option.value;
             return (
               <Pressable
@@ -443,6 +437,7 @@ export function WorkoutReviewForm({
           {visibleFields.map((field) => {
             const isLowConfidence = lowConfidenceSet.has(field.key);
             const isLedInferred = draft.fieldSources[field.key] === 'led_inferred';
+            const isLearned = draft.fieldSources[field.key] === 'learned' && isLowConfidence;
             return (
               <View
                 key={field.key}
@@ -453,7 +448,9 @@ export function WorkoutReviewForm({
               >
                 <View style={styles.fieldLabelRow}>
                   <Text style={styles.fieldLabel}>{field.label}</Text>
-                  {isLedInferred ? (
+                  {isLearned ? (
+                    <Text style={styles.inferredBadge}>학습 보정·확인</Text>
+                  ) : isLedInferred ? (
                     <Text style={styles.inferredBadge}>LED 보정</Text>
                   ) : isLowConfidence ? (
                     <Text style={styles.lowConfBadge}>확인 필요</Text>

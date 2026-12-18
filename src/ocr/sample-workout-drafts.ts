@@ -1,7 +1,12 @@
+/**
+ * 카메라 없이 검토 흐름을 체험할 수 있는 두 운동기구의 샘플 OCR 블록을 정의한다.
+ * 실제 파서와 정규화 함수를 호출하여 샘플도 일반 OCR 결과와 같은 형태로 생성한다.
+ */
+
 import { adaptMlKitResultToOcrBlocks } from './mlkit-adapter';
 import { parseWorkoutOcrBlocks } from './workout-parser';
 
-/** 런닝머신 LED 계기판 파서 예시에 사용하는 운동 초안입니다. */
+/** 런닝머신 LED 계기판 파서 예시에 사용하는 운동 초안이다. */
 export function buildSampleTreadmillDraft() {
   const blocks = adaptMlKitResultToOcrBlocks([
     { text: 'TIME', frame: { left: 40, top: 20, width: 80, height: 24 }, confidence: 0.96 },
@@ -20,7 +25,7 @@ export function buildSampleTreadmillDraft() {
   return parseWorkoutOcrBlocks(blocks);
 }
 
-/** 스텝밀 LED 계기판 파서 예시에 사용하는 운동 초안입니다. */
+/** 스텝밀 LED 계기판 파서 예시에 사용하는 운동 초안이다. */
 export function buildSampleStairClimberDraft() {
   const blocks = adaptMlKitResultToOcrBlocks([
     { text: 'STEPMILL', frame: { left: 20, top: 10, width: 160, height: 26 }, confidence: 0.95 },

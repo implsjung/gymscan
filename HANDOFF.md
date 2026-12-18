@@ -1,138 +1,167 @@
 # GymScan 프로젝트 현행화
 
-작성일: 2026-12-17
+갱신일: 2026-12-19
 
-## 1. 프로젝트 요약
+## 1. 프로젝트 현황
 
-GymScan은 헬스장 유산소 운동기구 계기판 사진에서 운동 지표를 OCR로 읽고 사용자가 확인·수정한 뒤 기기에 저장하는 Expo / React Native 앱입니다. Android, iOS, Web을 대상으로 구성되어 있습니다.
+GymScan은 유산소 운동기구 계기판을 OCR로 읽고 사용자 검토 후 운동 기록을 로컬에 저장하는 Expo / React Native 앱이다. 운동 분석, 목표 관리, 운동 알림, 홈 화면 위젯, 백업·복원과 Android Health Connect 연동을 제공한다. 별도의 서버나 사용자 계정은 사용하지 않는다.
 
-현재 제품 흐름은 **촬영 또는 사진 선택 → 계기판 영역 전처리 → 온디바이스 OCR → 지표 검토/수정 → 운동 기록 저장**입니다. 서버 API나 계정 동기화는 없습니다.
+현재 기능은 [FUNCTIONAL_SPEC.md](./FUNCTIONAL_SPEC.md)를 기준으로 관리한다. 앱은 Android, iOS, Web 경로를 제공하며 플랫폼별 네이티브 제약이 있다.
 
-## 2. 기술 스택 및 실행
+## 2. 기술 스택 및 빌드 설정
 
-- Expo SDK `~58.1.3`, React Native `0.88.2`, React `19.3.0`, TypeScript `~6.0.3`
-- Expo Router `~58.1.0`, Expo SQLite `~58.0.19`
-- Camera / Image Picker / Image Manipulator 및 `@react-native-ml-kit/text-recognition`
-- Android Health Connect 패키지 `react-native-health-connect` `5.2.0`
-- 패키지 매니저: npm (`package-lock.json` 있음, `bun.lock` 없음)
-- 네이티브 `ios/`, `android/` 디렉터리는 저장소에 없음. `app.json` config plugin을 쓰는 CNG 구성.
+| 구분 | 현재 버전 또는 설정 |
+| --- | --- |
+| Expo | `~58.1.3` (SDK 58) |
+| React Native / React | `0.88.2` / `19.3.0` |
+| TypeScript | `~6.0.3`, strict, noUnusedLocals, noUnusedParameters |
+| Expo Router / SQLite | `~58.1.0` / `~58.0.19` |
+| ML Kit OCR | `@react-native-ml-kit/text-recognition` `^2.0.0` |
+| Health Connect | `react-native-health-connect` `5.2.0` |
+| 알림 | `expo-notifications` `~58.1.12` |
+| 위젯 | `expo-widgets` `~58.0.34`, `@expo/ui` `~58.1.2` |
+| 백업 파일 | `expo-sharing` `~58.0.24`, `expo-document-picker` `~58.0.5` |
+| 앱 ID | Android `com.anonymous.gymscan`, iOS 동일 bundle identifier |
+| Android build | Gradle 9.4.1, minSdk 26, compileSdk 37, targetSdk 36, Build Tools 37.0.0, NDK 27.1.12297006, CMake 3.31.6 (Windows) |
+| Web | 서버 출력(`expo.web.output: server`) |
+
+npm 프로젝트로 `package-lock.json`을 사용한다. `android/`, `ios/`는 CNG 자동 생성 대상이며 Git에서 제외한다. 현재 로컬 작업공간에는 Android 생성 디렉터리가 있다. `app.json`과 `app.config.js`가 네이티브 설정의 기준이다. Windows에 적용되는 CMake 버전은 `app.config.js`에서 지정한다.
+
+### 2.1 로컬 실행 및 재빌드
 
 ```bash
 npm install
 npx expo start
-npx expo lint
-npx tsc --noEmit
-npm test
-```
-
-ML Kit OCR 및 Health Connect처럼 네이티브 코드를 포함하는 기능은 Expo Go에서 사용할 수 없으므로 개발 빌드가 필요합니다. Expo SDK API와 설정을 변경하기 전에는 [SDK 58 문서](https://docs.expo.dev/versions/v58.0.0/) 및 [Expo 문서 인덱스](https://docs.expo.dev/llms.txt)를 확인합니다.
-
-## 3. 플랫폼별 실행 및 빌드
-
-`ios/`, `android/` 디렉터리는 저장소에 없으며 `app.json` 기반 CNG 구성입니다. 네이티브 프로젝트는 Expo가 생성하므로 직접 만들거나 수동 수정하지 않습니다.
-
-### Android 로컬 개발 빌드
-
-Android Studio와 Android SDK를 준비하고 기기/에뮬레이터를 연결한 뒤:
-
-```bash
 npx expo run:android
 ```
 
-### iOS 로컬 개발 빌드
+Android SDK Manager에서 CMake 3.31.6 및 필요한 SDK/NDK를 설치한다. iOS 로컬 빌드는 macOS에서 `npx expo run:ios`로 실행한다. Web은 `npx expo start --web` 또는 `npx expo export --platform web`을 사용한다.
 
-macOS와 Xcode에서 실행합니다:
+네이티브 모듈 및 플러그인 변경 후에는 새 네이티브 빌드가 필요하다. 필요한 경우 SDK 58의 `npx expo prebuild --platform android` 명령으로 생성 프로젝트를 갱신한다. 기본 prebuild는 생성 폴더를 정리하므로 Windows에서 Android Studio나 Gradle 보고서 파일 사용 중이면 먼저 잠금을 해제한다. 기존 생성 폴더가 있는 경우 새 설정이 실제로 반영됐는지 확인한다.
 
-```bash
-npx expo run:ios
+### 2.2 Android 디버그 APK 설치
+
+직접 빌드한 현재 산출물은 `android/app/build/outputs/apk/debug/app-debug.apk`에 있다. 연결된 기기에 기존 기록을 유지하여 업데이트할 때는 다음 명령을 사용한다.
+
+```powershell
+adb devices
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:8081 tcp:8081
+npx expo start
 ```
 
-Windows에서는 로컬 iOS 빌드를 수행할 수 없습니다. macOS 접근이 없으면 EAS 클라우드 빌드를 사용합니다.
+현재 설치 및 실행 확인은 기기에서 완료했다. 디버그 APK는 Metro 개발 서버의 JavaScript 번들과 함께 실행되므로, 네이티브 라이브러리가 추가된 앱의 기존 바이너리에 새 JS만 전달하면 네이티브 모듈 누락 오류가 발생할 수 있다.
 
-### Web 개발 및 배포 번들
+클라우드 배포는 EAS를 사용한다. 현재 `eas.json`이 없고 스토어 서명·제출은 검증하지 않았다. [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/), [CNG](https://docs.expo.dev/workflow/continuous-native-generation/), [Expo 로컬 빌드](https://docs.expo.dev/guides/local-app-development/) 문서를 참고한다.
 
-```bash
-npx expo start --web
-npx expo export --platform web
-```
+## 3. 디렉터리 및 화면 구조
 
-`app.json`의 `expo.web.output`은 `server`이며, export 산출물은 `dist/`에 생성됩니다. 배포 환경은 서버 출력 형식을 지원해야 합니다.
+| 경로 | 책임 |
+| --- | --- |
+| `src/app/_layout.tsx` | 루트 테마, 시작 스플래시, 알림 초기화, 탭 레이아웃 |
+| `src/app/index.tsx` | 홈, 촬영·입력·검토 흐름, 로컬 저장 및 선택적 자동 전송 |
+| `src/app/explore.tsx` | 운동 요약 데이터 스냅샷 조회, 분석 컴포넌트 연결 |
+| `src/app/settings.tsx` | 목표, OCR 학습, Health Connect, 알림, 백업, 위젯 설정 |
+| `src/components/WorkoutCamera.tsx` | 촬영·앨범 선택, 프리뷰 가이드, OCR 실행 |
+| `src/components/WorkoutReviewForm.tsx` | 지표·운동기구·일시·메모 편집 및 검증 |
+| `src/components/WorkoutSessionList.tsx` | 가상화 목록, 메모이제이션된 기록 카드, 수정·삭제·전송 버튼 |
+| `src/components/WorkoutSummaryVisuals.tsx` | 최근 7일 지표 막대그래프, 날짜 선택 월간 달력 |
+| `src/components/ProgressDashboard.tsx` | 목표, 연속 운동 일수, 개인 최고 기록 및 직전 운동 비교 |
+| `src/components/app-tabs*.tsx` | 네이티브 및 웹 탭 구현 |
+| `src/components/animated-icon*.tsx` | GymScan 시작 심볼, 런닝머신·계기판 스캔 애니메이션 및 페이드 오버레이 |
+| `src/hooks/use-workout-sessions.ts` | 페이지 조회, 총 수량, 새로고침 및 오래된 요청 응답 차단 |
+| `src/analytics/workout-stats.ts` | 현지 날짜, 주간 합계, 연속 일수, 동일 기구 이력 계산 |
+| `src/constants/workout.ts` | 공통 기구명과 시·분·초 표기 규칙 |
+| `src/types/workout.ts` | OCR, 입력, 저장 기록 및 최소 통계 모델 |
+| `src/db/` | SQLite 및 웹 저장소, 이미지, 설정, 백업·복원 |
+| `src/ocr/` | ROI, ML Kit 어댑터, 파서, 로컬 보정 학습 |
+| `src/health/` | Health Connect 매퍼·권한·전송 및 영구 대기열 |
+| `src/notifications/` | 네이티브 알림 및 웹 대체 구현 |
+| `src/widgets/` | Android/iOS 위젯, 주간 스냅샷 갱신, 웹 대체 구현 |
 
-### Android/iOS 클라우드 빌드
+## 4. OCR 및 기록 저장 흐름
 
-EAS 계정 로그인이 필요합니다. 현재 저장소에는 `eas.json`이 없으므로 첫 실행 때 CLI가 안내하는 빌드 프로필 설정을 완료합니다.
+1. 카메라 사진은 JPEG 품질 1로 요청하고 프리뷰 ROI `{ x: 0.06, y: 0.24, width: 0.88, height: 0.44 }`를 실제 사진 좌표로 변환한다. 전처리는 가로 최대 2200px로 조정하고 JPEG 품질 1을 유지한다.
+2. 네이티브 ML Kit 라틴·한글 모델을 병렬로 실행한다. 한 모델이 실패하면 다른 모델의 성공 결과를 사용하며, 좌표를 한 번만 정규화하고 충돌 없는 ID를 생성한다.
+3. 파서는 단위·시간 형식 우선 추출, 7세그먼트 LED 숫자 병합 및 문자 보정, 라벨과 값의 근접도 매칭, 기구 추론을 수행한다. 고정된 정규식 및 값 블록 분류를 재사용한다.
+4. 전처리 이미지의 인식이 실패하거나 확인 필요 항목이 남으면 원본 인식을 시도한다. 지표 수와 확인 필요 항목에 따라 결과를 비교한다. OCR 인식 결과의 신뢰도 표시에는 파서의 추론 및 누락 판단도 포함된다.
+5. 로컬 학습은 같은 기구·지표·원본 값에서 동일한 수정을 두 번 이상 확인하면 낮은 신뢰도 값에 제안을 적용한다. 원본과 보정 출처를 보존하며 사용자의 수정 또는 거부를 다시 반영한다.
+6. 검토 화면에서 운동 종류, 숫자, 운동 일시, 메모를 검증한 뒤 SQLite에 저장한다. 저장 및 촬영 중 연속 탭은 ref 잠금으로 차단한다.
+7. 로컬 저장 성공 후 운동 요약, 위젯, 목표 알림 및 설정된 Health Connect 자동 전송을 연결한다. 외부 전송 실패는 로컬 저장 실패로 처리하지 않는다.
 
-```bash
-npx eas-cli@latest build --platform android
-npx eas-cli@latest build --platform ios
-```
+## 5. 저장소 및 성능 최적화
 
-개발 빌드 배포 시에는 개발 클라이언트와 development profile을 설정하고 `--profile development`를 지정합니다. 앱스토어용 빌드 프로필 및 서명 자격 증명은 릴리스 전에 구성해야 합니다.
+- `gymscan_workouts.db`의 `workout_sessions` 테이블을 사용한다. SQLite WAL을 활성화하고 이전 버전의 Health Connect 컬럼을 자동 추가한다.
+- 지원 지표는 시간, 거리, 칼로리, 속도, 경사도, 층수, 스텝, SPM, RPM, 레벨, 와트, 심박수다. 누락값은 `null`로 저장한다.
+- 홈 목록은 `limit`, `offset`으로 30개씩 조회하고 이전 요청 버전의 응답을 차단한다. 삭제 시 앱이 소유한 이미지 파일을 정리한다.
+- 네이티브 계기판 이미지는 앱 문서 디렉터리에 보관한다. 기존 캐시 URI는 가능한 경우 자동 이전한다.
+- 요약 화면은 `listWorkoutStatsInRange`를 호출해 이미지 URI, OCR 원문, 메모를 제외한 통계용 필드만 가져온다. 하나의 스냅샷을 그래프, 월별 달력, 목표 및 개인 기록이 공유한다. 월별 그룹을 메모리에서 재사용하므로 달력 이동마다 SQLite를 다시 조회하지 않는다.
+- 날짜 범위 조회에는 `julianday(exercised_at)` 표현식 인덱스를 추가한다. 인덱스 생성이 불가능한 이전 데이터에서도 조회를 계속한다. 메모리 SQLite 검증에서 해당 인덱스가 사용되는 실행 계획을 확인했다.
+- `src/db/preferences-store.native.ts`는 Expo SQLite KV 저장소를 사용한다. Web은 브라우저 localStorage 및 메모리 대체 저장소를 사용한다.
 
-세부 안내: [로컬 개발 빌드](https://docs.expo.dev/guides/local-app-development/), [스토어 빌드](https://docs.expo.dev/deploy/build-project.md), [웹 개발](https://docs.expo.dev/workflow/web.md).
+| 저장 키 | 용도 |
+| --- | --- |
+| `gymscan.preferences.v1` | 주간 목표, 자동 전송 여부, 알림 설정, OCR 학습 여부 |
+| `gymscan.ocr-corrections.v1` | OCR 보정 규칙 |
+| `gymscan.health-queue.v1` | 대기 중인 기록 ID 및 실패 메시지 |
+| `gymscan.goal-notified.<주간 시작일>` | 목표 달성 알림 중복 방지 |
 
-## 4. 라우트와 화면 현황
+사용자 설정 및 대기열은 형식을 검사하고 읽을 수 없는 값은 기본값 또는 빈 상태로 처리한다.
 
-라우트는 `src/app/` 아래 Expo Router 파일 기반입니다.
+## 6. Health Connect 및 삼성 헬스
 
-- `src/app/_layout.tsx`: 테마 공급자, 애니메이션 스플래시 오버레이, 탭 레이아웃
-- `src/app/index.tsx`: 메인 화면. 카메라 진입, 직접 입력, 런닝머신/스텝밀 샘플 입력, 저장된 기록 목록 및 수정/삭제
-- `src/app/explore.tsx`: 최근 7일 운동 횟수·시간·칼로리·거리와 기구별 횟수 요약. 화면 포커스 시 다시 조회.
-- `src/components/WorkoutCamera.tsx`: 촬영, 이미지 선택, OCR 진행 및 수동 입력 전환
-- `src/components/WorkoutReviewForm.tsx`: OCR 결과 확인/수정, 기구 종류·운동 일시·메모 입력 후 저장
-- `src/components/WorkoutSessionList.tsx`: 가상화된 기록 목록, 수정/삭제 액션, 이어보기 및 목록 오류 UI
-- `src/hooks/use-workout-sessions.ts`: 기록 목록 페이지 로딩, 전체 개수, 재조회 및 저장소 오류 상태
-- `src/ocr/sample-workout-drafts.ts`: 파서 수동 확인용 런닝머신/스텝밀 샘플
+Android Health Connect 연동이 홈 저장 흐름과 기록 목록, 설정 탭에 연결되어 있다. 신규 기록 저장 시 기본 자동 전송이 활성화되어 있으며 설정에서 끌 수 있다. 이전 기록은 목록의 전송 버튼으로 보낼 수 있다.
 
-탭 화면 구성은 `src/components/app-tabs.tsx` 및 플랫폼 변형 파일을 확인합니다.
+- `health-connect-mapper.ts`는 운동 세션, 총 칼로리, 거리, 걸음·스텝, 오른 층수 레코드를 생성한다. 시간은 운동 일시를 종료 시각으로 사용하고 운동 시간이 누락되면 60초를 기본값으로 사용한다.
+- 라이브러리의 단일 유형 삽입 제한 때문에 `insertRecords`는 레코드별로 순차 호출한다. 모든 항목이 성공한 경우에만 동기화 완료 시각을 기록한다.
+- ID와 지표 유형별 `clientRecordId`, 로컬 수정 시각의 `clientRecordVersion`을 이용해 재전송 중복을 방지한다.
+- 자동·수동 요청은 직렬화하며, 최종 완료 시 수정 버전이 일치하는지 검사한다. 부분 실패는 내장 영구 대기열에 저장한다. 홈 포커스/앱 활성화 시 자동 재시도를 수행하며 동일한 자동 재시도 요청은 병합한다.
+- 삼성 헬스의 Health Connect 읽기 권한을 사용자에게 별도로 허용해야 한다. 기기의 실제 삼성 헬스 기록 표시 여부는 별도 검증 대상이다.
 
-## 5. OCR 처리 흐름
+현재 단방향 내보내기만 지원한다. 이미 전송된 보조 기록의 삭제, 로컬 삭제에 따른 외부 삭제, 삼성 헬스에서의 운동 데이터 가져오기는 구현 범위에 포함되지 않는다.
 
-1. `WorkoutCamera`에서 촬영하거나 라이브러리 이미지를 선택합니다.
-2. 촬영은 이미지 JPEG 품질 0.92로 요청합니다. `src/ocr/roi-math.ts`의 정규화 ROI `{ x: 0.06, y: 0.24, width: 0.88, height: 0.44 }`를 기준으로 계기판을 자릅니다. 기본 전처리 최대 너비는 1600px입니다. 이미지 종횡비/카메라 프리뷰 `cover` 보정은 `computeImageCropRect`가 담당합니다.
-3. 플랫폼별 파일(`*.native.ts` / `.ts`)에서 동작을 나눕니다. 네이티브 이미지 처리는 `expo-image-manipulator`, 네이티브 OCR은 ML Kit LATIN 및 KOREAN 결과를 실행·병합합니다. 웹 구현은 네이티브 OCR 대신 지원 불가 동작을 제공합니다.
-4. `src/ocr/mlkit-adapter.ts`에서 ML Kit 결과를 공통 OCR 블록으로 변환하고, `src/ocr/workout-parser.ts`가 라벨과 좌표를 이용해 운동 초안을 만듭니다.
-5. 파서는 분리된 LED 토큰 병합, 값 후보의 오인식 문자 보정, 시간/소수점 구분자 추론, 라벨 근접도 기반 매칭 및 기구 종류 추론을 수행합니다. 추론한 필드는 출처와 낮은 신뢰도 표시가 제공됩니다.
-6. 검토 화면에서 사용자가 값을 수정한 뒤 저장합니다. ML Kit 래퍼는 블록별 신뢰도 값을 제공하지 않아 파서의 추론 결과 및 누락 필드 검토 표시는 실제 OCR 확률 점수가 아닙니다.
+## 7. 알림·위젯·백업
 
-파서·ROI 단위 테스트 파일은 `src/ocr/__tests__/workout-parser.test.ts`입니다.
+- 설정의 목표 시간과 알림 시간을 사용하여 로컬 매일 운동 알림을 예약한다. 알림이 활성화된 상태에서 세 목표를 모두 달성하면 같은 주에 한 번 목표 달성 알림을 전송한다.
+- Android와 iOS용 위젯은 `WorkoutWidget` 앱 설정과 플랫폼별 TSX 레이아웃으로 구성한다. 주간 운동 횟수, 목표, 운동 시간을 표시한다. 촬영 링크 `gymscan:///?scan=1`로 홈의 카메라 화면에 이동한다. 앱 진입, 운동 저장·삭제, 설정 저장, 복원, 수동 갱신 때 스냅샷을 업데이트한다.
+- CSV는 운동 수치와 메모를 포함하며, JSON 백업은 운동 기록과 OCR 원문, 확인 필요 필드를 포함한다. JSON 복원 전에 데이터 형식을 검증하고 일시·기구·지표·메모가 일치하는 기록을 건너뛴다. 복원 후 자동으로 Health Connect에 내보내지 않는다.
+- 이미지 파일, 개인 설정, 알림 예약 ID, OCR 학습 규칙 및 외부 헬스 연동 ID는 운동 기록 JSON 백업에 포함하지 않는다.
 
-## 6. 데이터 모델 및 저장
+## 8. 정리 및 유지보수 현황
 
-- 운동/지표 타입: `src/types/workout.ts`
-- 네이티브: `src/db/workout-repository.native.ts`의 `gymscan_workouts.db` SQLite 파일 및 `workout_sessions` 테이블
-- 웹: `src/db/workout-repository.ts`의 `localStorage` 저장소. 브라우저 저장소를 쓸 수 없는 환경에서는 메모리 폴백을 사용합니다.
-- 지원 작업: 생성, 페이지네이션 조회(`limit`, `offset`), 전체 개수, ID 조회, 수정, 삭제
-- 홈 화면은 30개 단위로 목록을 불러오고 아래로 스크롤할 때 다음 페이지를 추가합니다.
-- 현재 기록 지표: 시간, 거리, 칼로리, 속도, 경사도, 층수, 스텝, SPM, RPM, 레벨, 와트, 심박수
-- Health Connect 레코드 ID와 동기화 시간 컬럼은 기존 DB에도 자동 추가됩니다.
-- 네이티브 저장 시 크롭 이미지는 앱 문서 디렉터리에 복사되며, 기존 SQLite 기록의 캐시 이미지도 조회 시 사용 가능하면 자동 이전합니다. 기록 삭제 시 GymScan 이미지 파일도 제거합니다.
+- 미사용 Expo 초기 템플릿 소스 7개, 관련 미사용 이미지 7개 및 `expo-web-browser` 직접 의존성을 제거했다.
+- 공통 기구명, 시간 형식 및 날짜 집계 로직을 통합했다. 전체 애플리케이션·테스트 소스 55개 파일에 역할과 핵심 동작을 한국어 비존댓말 주석으로 기록했다.
+- TypeScript의 `noUnusedLocals`, `noUnusedParameters`를 활성화하여 미사용 선언을 검출한다.
+- `npm test`는 OCR 파서·ROI·ML Kit 정규화, Health Connect 데이터 매핑, 운동 분석을 실행한다.
+- 시작 화면은 `assets/images/gymscan-splash-mark.png`의 전용 심볼과 네이비 배경(`#071426`)을 사용한다. 정적 네이티브 화면은 `app.json`의 Expo SplashScreen 플러그인이 관리한다. 앱 내부의 런닝머신, 달리는 실루엣, 계기판 및 스캔 라인은 Reanimated의 단일 진행값으로 약 1.2초 동안 실행하며 종료 후 오버레이를 제거한다. 시스템 동작 감소 설정을 켜면 애니메이션을 생략한다. 기존 Expo 로고 및 스플래시 이미지의 미사용 파일을 제거했다.
 
-## 7. Health Connect 현황
+## 9. 검증 결과
 
-`src/health/health-connect-mapper.ts`에는 GymScan 데이터를 ExerciseSession, TotalCaloriesBurned, Distance, Steps, FloorsClimbed 레코드로 매핑하는 로직이 있습니다. Android 플랫폼 구현(`health-sync.android.ts`)은 사용 가능 여부 확인, 필요한 쓰기 권한 요청, 레코드 삽입을 제공합니다. 타 플랫폼 구현은 미지원 결과를 반환합니다. Android 권한 및 플러그인은 `app.json`에 설정되어 있습니다.
+| 검사 | 2026-12-19 결과 |
+| --- | --- |
+| `npx expo lint` | 통과 |
+| `npx tsc --noEmit` | 통과 (미사용 선언 검사 포함) |
+| `npm test` | 22개 통과, 실패 0 |
+| SQLite 범위 조회 실행 계획 | 날짜 표현식 인덱스 사용 확인 (메모리 SQLite) |
+| Android · Web 번들 생성 | 성공 |
+| Android arm64-v8a 디버그 APK | 빌드 성공 |
+| 연결된 Android 기기 업데이트 설치 | `adb install -r` 성공, 최신 설치 시각 확인 |
+| 연결된 Android 앱 시작 | `Running "main"` 및 최상위 Activity 확인, 검사한 시작 로그에서 React Native 오류 미발견 |
+| iOS 실기기 및 배포 빌드 | 미검증 |
 
-현재 메인 화면에서 Health Connect 내보내기/동기화를 호출하는 UI는 확인되지 않습니다. 따라서 코드에 서비스와 데이터베이스 동기화 상태 필드가 존재하는 것과 사용자가 화면에서 실제 내보내기를 할 수 있는 것은 별개입니다. 매핑 테스트는 `src/health/__tests__/health-connect-mapper.test.ts`에 있습니다.
+Gradle/CMake 및 일부 라이브러리의 deprecation 경고는 남아 있지만 현재 Android 디버그 빌드는 성공했다. APK 설치 후 기능별 실기기 동작까지 모두 검증했다는 의미는 아니다.
 
-## 8. 설정상 주의점 및 제약
+## 10. 후속 검증 및 제약
 
-- 카메라 권한, 사진 선택 권한, Android Health Connect 쓰기 권한, Android 최소 SDK 26 및 관련 플러그인이 `app.json`에 구성되어 있습니다.
-- 네이티브 모듈 추가/설정 변경 후에는 개발 빌드를 다시 만들어야 합니다. `ios/` 및 `android/`는 자동 생성 대상이므로 직접 커밋/수정하지 않습니다.
-- Web은 브라우저 로컬 저장소로 기록을 보존하지만 기기 카메라 OCR과 Android Health Connect 동작을 제공하지 않습니다. 브라우저 데이터를 지우면 저장 기록도 삭제됩니다.
-- OCR 품질은 계기판의 반사, 촬영 각도, 표시 형식 및 기기 브랜드에 따라 달라질 수 있습니다. 실제 기기·실제 사진 검증은 별도로 필요합니다.
-- 브라우저 저장소 용량 제한이나 사용자가 브라우저 데이터를 지우는 상황에서는 Web 기록 복구를 지원하지 않습니다.
+1. 여러 제조사의 실제 운동기구 사진으로 촬영·앨범 OCR 및 학습 보정을 확인한다. 정확도는 반사, 초점, 화면 주사와 기구 종류에 따라 달라질 수 있다.
+2. Android에서 Health Connect 권한 승인·거부, 실제 삼성 헬스 읽기 및 부분 실패 재시도를 확인한다.
+3. 실제 예약 시간의 알림, Android/iOS 홈 화면 위젯, 딥링크, 다운로드·복원 시나리오를 확인한다.
+4. macOS/EAS에서 iOS 빌드·실기기를 검증하고 스토어 배포 시 개인정보 및 Health Connect 정책 등 필요한 배포 설정을 완료한다.
+5. 웹 저장소 삭제 시 운동 기록이 사라질 수 있으므로 JSON 백업으로 운동 데이터를 보관한다. 웹에서는 네이티브 OCR·Health Connect·알림·위젯이 제공되지 않는다.
 
-## 9. 권장 후속 작업
+## 11. 관련 문서
 
-1. Android 개발 빌드에서 실제 카메라 촬영, 갤러리 이미지, OCR 및 권한 흐름 검증
-2. 사용자 검토 화면에서 Health Connect 가용성/권한 안내와 내보내기 동작 연결, 중복 내보내기 정책 결정
-3. 다양한 제조사 계기판 사진으로 파서 케이스를 늘리고 LED 반사/플리커 전처리 개선 필요성 평가
-
-## 10. 관련 문서 및 코드
-
-- [README.md](./README.md): 프로젝트 소개와 빠른 시작
-- [AGENTS.md](./AGENTS.md): 프로젝트 작업 규칙
-- [Expo SDK 58 문서](https://docs.expo.dev/versions/v58.0.0/)
-- [Expo 문서 인덱스](https://docs.expo.dev/llms.txt)
-- [Expo Router 소개](https://docs.expo.dev/router/introduction.md)
-- `src/ocr/`, `src/db/`, `src/health/`, `src/app/`
+- [README.md](./README.md): 프로젝트 소개와 개발 실행
+- [FUNCTIONAL_SPEC.md](./FUNCTIONAL_SPEC.md): 화면, 기능 요구사항, 데이터 매핑과 인수 기준
+- [AGENTS.md](./AGENTS.md): 변경 승인, 소스 주석 및 프로젝트 개발 규칙
+- [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/), [Expo 문서 인덱스](https://docs.expo.dev/llms.txt)
