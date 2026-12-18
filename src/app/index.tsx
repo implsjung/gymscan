@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WorkoutCamera } from '@/components/WorkoutCamera';
 import { WorkoutReviewForm } from '@/components/WorkoutReviewForm';
 import { WorkoutSessionList } from '@/components/WorkoutSessionList';
-import { MaxContentWidth } from '@/constants/theme';
+import { AccentColor, BorderColor, MaxContentWidth, SurfaceColor } from '@/constants/theme';
 import {
   createWorkoutSession,
   deleteWorkoutSession,
@@ -251,7 +251,7 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.pageWrapper}>
         <View style={styles.hero}>
-          <Text style={styles.brandBadge}>GYMSCAN · LED OCR</Text>
+          <Text style={styles.brandBadge}>GYMSCAN</Text>
           <Text style={styles.heroTitle}>운동기구 계기판 스캐너</Text>
           <Text style={styles.heroSubtitle}>
             런닝머신·천국의 계단·사이클 계기판을 촬영해 운동 기록을 남겨보세요.
@@ -275,13 +275,13 @@ export default function HomeScreen() {
               style={styles.sampleButton}
               onPress={() => handleOpenDraft(buildSampleTreadmillDraft())}
             >
-              <Text style={styles.sampleButtonText}>런닝머신 샘플</Text>
+            <Text style={styles.sampleButtonText}>런닝머신 예시</Text>
             </Pressable>
             <Pressable
               style={styles.sampleButton}
               onPress={() => handleOpenDraft(buildSampleStairClimberDraft())}
             >
-              <Text style={styles.sampleButtonText}>스텝밀 샘플</Text>
+            <Text style={styles.sampleButtonText}>스텝밀 예시</Text>
             </Pressable>
           </View>
         </View>
@@ -314,7 +314,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F7F8FA',
   },
   pageWrapper: {
     flex: 1,
@@ -323,28 +323,28 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   hero: {
-    margin: 16,
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: '#0F172A',
-    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 14,
+    marginBottom: 22,
+    padding: 4,
+    gap: 9,
   },
   brandBadge: {
     alignSelf: 'flex-start',
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#38BDF8',
-    letterSpacing: 0.8,
+    color: '#6B7684',
+    letterSpacing: 0.3,
   },
   heroTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    fontSize: 26,
+    fontWeight: '700',
+    color: '#191F28',
   },
   heroSubtitle: {
     fontSize: 13,
     lineHeight: 19,
-    color: '#CBD5E1',
+    color: '#6B7684',
   },
   primaryActions: {
     flexDirection: 'row',
@@ -353,9 +353,9 @@ const styles = StyleSheet.create({
   },
   scanButton: {
     flex: 1,
-    height: 46,
-    borderRadius: 10,
-    backgroundColor: '#0284C7',
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: AccentColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -365,19 +365,19 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   manualButton: {
-    height: 46,
+    height: 52,
     paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: '#1E293B',
+    borderRadius: 14,
+    backgroundColor: SurfaceColor,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: BorderColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
   manualButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#E2E8F0',
+    color: '#333D4B',
   },
   sampleRow: {
     flexDirection: 'row',
@@ -386,15 +386,15 @@ const styles = StyleSheet.create({
   sampleButton: {
     flex: 1,
     height: 36,
-    borderRadius: 8,
-    backgroundColor: '#1E293B',
+    borderRadius: 10,
+    backgroundColor: '#EEF1F4',
     justifyContent: 'center',
     alignItems: 'center',
   },
   sampleButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#93C5FD',
+    color: '#4E5968',
   },
   listHeader: {
     flexDirection: 'row',

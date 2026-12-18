@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { WeeklyActivityChart, WorkoutCalendar } from '@/components/WorkoutSummaryVisuals';
 import { ProgressDashboard } from '@/components/ProgressDashboard';
-import { BottomTabInset, MaxContentWidth } from '@/constants/theme';
+import { AccentColor, BorderColor, BottomTabInset, MaxContentWidth } from '@/constants/theme';
 import { listWorkoutStatsInRange } from '@/db/workout-repository';
 import { getPreferences, type WorkoutPreferences } from '@/db/preferences';
 import { recentWeekStart, summarizeWorkouts } from '@/analytics/workout-stats';
@@ -88,7 +88,7 @@ export default function ExploreScreen() {
           <Text style={styles.subtitle}>오늘을 포함한 최근 7일</Text>
 
           {isLoading ? (
-            <ActivityIndicator style={styles.loader} color="#0284C7" />
+            <ActivityIndicator style={styles.loader} color={AccentColor} />
           ) : errorMessage ? (
             <View style={styles.messageCard}>
               <Text style={styles.errorText}>{errorMessage}</Text>
@@ -148,12 +148,13 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F7F8FA',
   },
   content: {
     flexGrow: 1,
     alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 20,
+    paddingTop: 18,
     paddingBottom: BottomTabInset + 24,
   },
   page: {
@@ -163,8 +164,8 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#0F172A',
-    fontSize: 24,
-    fontWeight: '800',
+    fontSize: 26,
+    fontWeight: '700',
   },
   subtitle: {
     color: '#64748B',
@@ -177,17 +178,17 @@ const styles = StyleSheet.create({
   cardGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   summaryCard: {
     flexGrow: 1,
     flexBasis: '46%',
-    minHeight: 94,
+    minHeight: 92,
     padding: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: BorderColor,
     justifyContent: 'space-between',
   },
   cardLabel: {

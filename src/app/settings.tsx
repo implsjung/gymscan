@@ -7,7 +7,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BottomTabInset, MaxContentWidth } from '@/constants/theme';
+import { AccentColor, BorderColor, BottomTabInset, MaxContentWidth } from '@/constants/theme';
 import { defaultPreferences, getPreferences, savePreferences } from '@/db/preferences';
 import { exportBackup, exportCsv, restoreBackup } from '@/db/backup';
 import { pickBackupFile, shareBackupFile } from '@/db/backup-files';
@@ -112,7 +112,7 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.page}>
           <Text style={styles.title}>설정</Text>
-          {loading ? <ActivityIndicator color="#0284C7" /> : (
+          {loading ? <ActivityIndicator color={AccentColor} /> : (
             <>
               <SettingsSection title="주간 운동 목표">
                 {GOAL_LABELS.map((label, index) => (
@@ -198,17 +198,17 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F8FAFC' },
-  scroll: { padding: 16, paddingBottom: BottomTabInset + 24, alignItems: 'center' },
-  page: { width: '100%', maxWidth: MaxContentWidth, gap: 12 },
-  title: { color: '#0F172A', fontSize: 24, fontWeight: '800' },
-  card: { padding: 16, gap: 12, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0' },
-  heading: { color: '#0F172A', fontSize: 17, fontWeight: '700' },
+  safe: { flex: 1, backgroundColor: '#F7F8FA' },
+  scroll: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: BottomTabInset + 24, alignItems: 'center' },
+  page: { width: '100%', maxWidth: MaxContentWidth, gap: 14 },
+  title: { color: '#191F28', fontSize: 26, fontWeight: '700' },
+  card: { padding: 16, gap: 14, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: BorderColor },
+  heading: { color: '#191F28', fontSize: 17, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   label: { color: '#334155', fontSize: 14, flex: 1 },
-  input: { width: 104, borderWidth: 1, borderColor: '#CBD5E1', padding: 10, borderRadius: 8, color: '#0F172A', textAlign: 'right' },
+  input: { width: 104, borderWidth: 1, borderColor: BorderColor, padding: 10, borderRadius: 10, color: '#191F28', textAlign: 'right', backgroundColor: '#F7F8FA' },
   caption: { color: '#64748B', fontSize: 12, lineHeight: 18 },
-  button: { backgroundColor: '#0284C7', padding: 12, borderRadius: 9, alignItems: 'center' },
+  button: { backgroundColor: AccentColor, padding: 14, borderRadius: 12, alignItems: 'center' },
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   disabled: { opacity: 0.5 },
   status: { backgroundColor: '#E0F2FE', color: '#075985', borderRadius: 10, padding: 12 },
