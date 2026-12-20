@@ -132,6 +132,8 @@ export function WorkoutCamera({
     try {
       const picture = await cameraRef.current.takePictureAsync({
         quality: 1,
+        // 운동기구 계기판 촬영 시 주변 소음을 줄이기 위해 카메라 셔터음을 비활성화한다.
+        shutterSound: false,
       });
       if (!picture?.uri) {
         throw new Error('촬영 이미지 URI를 받지 못했습니다.');
